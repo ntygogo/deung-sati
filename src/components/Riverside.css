@@ -1,0 +1,41 @@
+.river,.river-sheet{font:17px/1.65 "Noto Sans Thai",sans-serif;color:#193e37;background:#faf9f3}
+.river{display:flex;flex-direction:column;position:absolute;inset:0;overflow:hidden}
+.river :is(button,textarea):not(.notebook-dialog *,.beta-trial-notice *){font:inherit;color:inherit;background:none;border:0;cursor:pointer;margin:0;padding:0;box-shadow:none}
+.river button:not(.notebook-dialog *,.beta-trial-notice *){min-height:44px;display:flex;align-items:center;gap:9px;font-size:15px;text-align:left}
+.river svg{width:21px;height:21px;flex-shrink:0;stroke-width:1.7}
+.river header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid #dee6dd}
+.river header strong{display:flex;align-items:center;gap:9px}
+.river header img{width:36px;border-radius:50%}
+.river header button,.river .r-close{width:44px;justify-content:center;border-radius:50%}
+.river.welcome header{position:absolute;inset:0 0 auto;z-index:1;border:0;color:white;background:linear-gradient(#0c302dbd,transparent);padding-bottom:24px}
+.river.welcome header button{background:#19352e69;backdrop-filter:blur(12px)}
+.river .r-start,.river .r-log{flex:1;overflow:auto;padding:0 24px 20px;scrollbar-width:none}
+.river figure{margin:0 -24px;height:clamp(227px,45dvh,415px);background:linear-gradient(transparent 80%,#faf9f3),url(/images/riverside.webp) center/cover}
+.river .r-start h1,.river-sheet h2{font:600 28px/1.45 "Noto Serif Thai",serif;text-align:center;color:#193e37;margin:10px 0 5px}
+.r-start>p{text-align:center;font-size:16px;color:#537069;margin:0 0 28px}
+.river :is(small,footer){font-size:13px;color:#586f67}
+.river .r-start .r-row{width:100%;font-size:16px;min-height:54px;border-bottom:1px solid #dce4db;border-radius:0}
+.r-row svg:last-child{margin-left:auto;width:16px}
+.river .r-user,.river .r-ai{overflow-wrap:anywhere;white-space:pre-wrap}
+.r-user{background:#dcece0;margin:22px 0 18px auto;padding:12px 17px;border-radius:22px 22px 5px 22px;max-width:88%;width:fit-content}
+.r-ai{margin:14px 0;padding-left:14px;border-left:2px solid #cfaa76}
+.river .r-log .r-link{color:#216858;font-weight:600}
+.river .r-link+.r-link{font-weight:400}
+.river>form{display:flex;align-items:flex-end;padding:7px 7px 7px 16px;margin:8px 15px 5px;box-shadow:0 5px 25px #26443b12;border-radius:28px;background:white;border:1px solid #d9e1d7}
+.river>form textarea:not(.notebook-dialog *){display:block;resize:none;width:100%;font-size:16px;cursor:text;outline:none;padding:9px 3px;min-height:44px}
+.river>form:focus-within{border-color:#287360}
+.river>form button:not(.notebook-dialog *),.river .river-sheet .r-solid{background:#175b4c;color:white;min-width:44px;border-radius:26px;justify-content:center}
+.river button:disabled{opacity:.6}
+.river>footer{text-align:center;padding:5px 0 max(12px,env(safe-area-inset-bottom));font-size:12px}
+.river .river-sheet{width:min(460px,100%);max-width:100%;max-height:88dvh;margin:auto auto 0;border:0;border-radius:30px 30px 0 0;overflow:auto;padding:18px 24px max(30px,env(safe-area-inset-bottom))}
+.river-sheet::backdrop{background:#112e2b70;backdrop-filter:blur(3px)}
+.river-sheet .r-close{float:right}
+.river .river-sheet h2{font-size:24px;text-align:left;margin-right:40px}
+.river-sheet details{border-bottom:1px solid #dde4dc}
+.river-sheet summary{padding:14px 0;cursor:pointer}
+.river .river-sheet>button:not(.r-close){width:100%;padding:9px 0;color:#216858}
+.river .river-sheet>button.r-solid{color:white;padding:12px;margin:14px 0 6px}
+.river [role=alert]{font-size:14px;padding:6px 20px}
+@media(max-width:600px){.beta-app.appShell:has(.river){padding:0}.beta-app .phone:has(.river){width:100vw;height:100dvh;border:0;border-radius:0}}
+@media(max-height:540px){.river>footer{display:none}.river.welcome figure{height:150px}.river header{padding:0 10px}}
+@media(prefers-reduced-motion:no-preference){.river-sheet[open],.river .r-ai{animation:r-in .23s ease-out}@keyframes r-in{from{opacity:0;transform:translateY(7px)}}}

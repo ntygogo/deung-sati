@@ -71,6 +71,7 @@ export interface DeungSatiAIResponse {
  * Backward compatibility interface for existing components & API endpoints
  */
 export interface ChatEngineTurnResponse {
+  river?: import('../riverside.js').RiverNote;
   loop_guide?: LoopChatGuide;
   assistant_message: string;
   safety_state: SafetyState;

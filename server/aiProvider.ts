@@ -1,3 +1,5 @@
+import { riversidePrompt } from './services/riversidePrompt.js';
+import { readNote } from '../src/shared/riverside.js';
 import { recordAiUsage } from './services/aiUsage.js';
 import { pastLoopInstruction } from '../src/shared/conversation.js';
 import { config } from './config.js';
@@ -27,6 +29,7 @@ export interface StreamChatResponseParams {
   requestId?: number;
   exerciseResult?: any;
   loopGuide?: unknown;
+  river?: boolean;
   pastLoopContext?: unknown;
   onAssistantToken: (token: string) => void;
   onAssistantMeta: (meta: ChatEngineTurnResponse) => void;
@@ -42,7 +45,7 @@ export interface StreamChatResponseParams {
  * Robust Sanitizer & Parser for Deung Sati AI Responses (V1 SSOT Architecture).
  * Guarantees that assistant_message is ALWAYS pure natural human text and NEVER raw JSON.
  */
-export function sanitizeDeungSatiResponse(raw: string, loopContext?: LoopChatContext): {
+export function sanitizeDeungSatiResponse(raw: string, loopContext?: LoopChatContext, river = false): {
   assistant_message: string;
   turn: ChatEngineTurnResponse;
 } {
@@ -193,6 +196,11 @@ export function sanitizeDeungSatiResponse(raw: string, loopContext?: LoopChatCon
     extracted_loop: extractedLoop,
   };
 
+  if (river) {
+    if (typeof rawMsg !== 'string' || !rawMsg.trim()) throw new Error('Invalid assistant response');
+    if (structuredTurn.safety_state === 'normal') structuredTurn.river = readNote(parsed?.river);
+    return { assistant_message: structuredTurn.assistant_message, turn: structuredTurn };
+  }
   const guidedTurn = loopContext ? applyLoopChat(loopContext, parsed, structuredTurn) : structuredTurn;
   return { assistant_message: guidedTurn.assistant_message, turn: guidedTurn };
 }
@@ -331,7 +339,7 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
           model: modelCandidate,
           contents,
           config: {
-            systemInstruction: DUENG_SATI_UNIFIED_MASTER_PROMPT + loopChatInstruction(loopContext) + pastLoopInstruction(pastLoopContext),
+            systemInstruction: DUENG_SATI_UNIFIED_MASTER_PROMPT + (params.river ? riversidePrompt : loopChatInstruction(loopContext)) + pastLoopInstruction(pastLoopContext),
             temperature: generationTemperature,
             maxOutputTokens: 2048,
             httpOptions: { timeout: 45000 },
@@ -346,7 +354,7 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
         usageRecorded = true;
         const rawText = response.text || '';
         if (rawText.trim()) {
-          const { assistant_message, turn } = sanitizeDeungSatiResponse(rawText, loopContext);
+          const { assistant_message, turn } = sanitizeDeungSatiResponse(rawText, loopContext, params.river);
           const latencyMs = Date.now() - startTime;
 
           console.log(`[AI_CALL_END] requestId=${requestId ?? '1'} model=${modelCandidate} status=200 latency=${latencyMs}ms`);

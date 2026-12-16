@@ -2,7 +2,8 @@ import { PhaseTwo } from './components/PhaseTwo';
 import { useBetaTrial } from './context/BetaTrialContext';
 import { BetaTrialNotice } from './components/BetaTrialNotice';
 import { CHAT_ONLY_BETA, betaScreenAllowed } from './shared/release';
-import { ChatBetaHome } from './components/ChatBetaHome';
+import { Riverside } from './components/Riverside';
+import './components/ChatBetaHome.css';
 import { authHeaders } from './utils/authHeaders';
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -539,12 +540,14 @@ export default function App() {
           />
         )}
 
-        {screen === "home" && CHAT_ONLY_BETA && <ChatBetaHome
-          onOpenMenu={() => setIsDrawerOpen(true)} onOpenChat={() => setScreen("chat")}
-          ready={canChat && chats.ready && !chats.locked && !debugInfo.isLoading}
-          onStartChat={handleStartChatFromHome}
-          onHistory={async () => { setScreen('chat'); try { await chats.flush(); setRecentChats(await chats.listAll()); } catch {} }}
-        />}
+        {CHAT_ONLY_BETA && (screen==='home'||screen==='chat') && <Riverside key={chats.active.id}
+          home={screen==='home'} messages={chatMessages} busy={debugInfo.isLoading}
+          ready={canChat && chats.ready && !chats.locked} error={chats.error}
+          send={handleStartChatFromHome} back={()=>setScreen('home')} resume={()=>setScreen('chat')}
+          menu={()=>setIsDrawerOpen(true)} phase={()=>setScreen('phase2')} loops={()=>setShowSavedLoops(true)}
+          reload={()=>void chats.reload().catch(()=>undefined)}
+          fresh={async()=>{await chats.startNew();setScreen('chat')}}
+          history={async()=>{await chats.flush();setRecentChats(await chats.listAll());setScreen('chat')}}/>}
         {screen === "home" && !CHAT_ONLY_BETA && (
           <Home
             setScreen={setScreen}
@@ -572,7 +575,7 @@ export default function App() {
 
         {screen === "pause" && <PauseScreen setScreen={setScreen} />}
 
-        {screen === "chat" && (
+        {!CHAT_ONLY_BETA && screen === "chat" && (
           <ChatScreen
             key={chats.active.id}
             conversationId={chats.active.id}
@@ -626,7 +629,7 @@ export default function App() {
           <FutureSelf onBack={() => setScreen('home')} onChat={text => void handleFutureChat(text)} />
         )}
 
-        {!["pause", "beforeSpeak", "perspective"].includes(screen) && (
+        {!CHAT_ONLY_BETA && !["pause", "beforeSpeak", "perspective"].includes(screen) && (
           <BottomNav screen={screen} setScreen={setScreen} />
         )}
 
@@ -778,7 +781,7 @@ async function triggerAiStream(
   try {
     // Exclude ExerciseResult messages from message history serialization (Fix 2: Never serialize as fake assistant or user speech)
     const formattedMessages = history
-      .filter((m) => !m.exerciseResult && m.text && m.text.trim().length > 0)
+      .filter((m) => !m.hasError && !m.exerciseResult && m.text && m.text.trim().length > 0)
       .map((m) => ({
         role: m.role === "ai" ? "assistant" : "user",
         content: m.text.trim(),
@@ -804,6 +807,7 @@ async function triggerAiStream(
       credentials: "include",
       body: JSON.stringify({
         messages: formattedMessages,
+        experience: CHAT_ONLY_BETA ? "riverside" : undefined,
         quotaRequestId: crypto.randomUUID(),
         sessionId: conversation?.id,
         pastLoopContext: conversation?.pastContext,
@@ -838,6 +842,7 @@ async function triggerAiStream(
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let completed = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -871,6 +876,7 @@ async function triggerAiStream(
             }
 
             if (data.structuredTurn && requestId === activeRequestIdRef.current) {
+              completed = true;
               console.log(`[ASSISTANT_MESSAGE_FINALIZE] assistantMessageId=${aiMsgId}`);
               const finalText = cleanAssistantText(data.fullText || data.structuredTurn.assistant_message);
               if (setMessages) {
@@ -880,6 +886,7 @@ async function triggerAiStream(
                       ? {
                           ...m,
                           text: finalText || m.text,
+                          hasError: data.source === "error",
                           structuredTurn: data.structuredTurn,
                           options: data.options || data.structuredTurn.quick_replies,
                           isStreaming: false,
@@ -911,6 +918,7 @@ async function triggerAiStream(
         }
       }
     }
+    if (!completed) throw new Error('Incomplete stream');
   } catch (err: any) {
     if (requestId !== activeRequestIdRef.current) return;
     console.error("Chat Stream Error:", err);

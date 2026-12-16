@@ -5,14 +5,14 @@ const kinds = {free:'เขียนอิสระ',feelings:'ทบทวน�
 type Kind = keyof typeof kinds;
 interface Entry {id:string;kind:Kind;text:string;createdAt:string}
 const prompts:Record<Kind,string> = {free:'วันนี้อยากเก็บเรื่องอะไรไว้ให้ตัวเอง?',feelings:'เกิดอะไรขึ้น ฉันรู้สึกอย่างไร และตอนนี้ต้องการอะไร?',gratitude:'วันนี้มีสิ่งเล็ก ๆ อะไรที่อยากขอบคุณ?'};
-export function Notebook({ownerId,onClose}:{ownerId:string;onClose:()=>void}) {
+export function Notebook({ownerId,onClose,draft}:{draft?:string;ownerId:string;onClose:()=>void}) {
   const [entries,setEntries]=useState<Entry[]>([]);
-  const [kind,setKind]=useState<Kind>('gratitude');
+  const [kind,setKind]=useState<Kind>(draft?'feelings':'gratitude');
   const [title,setTitle]=useState('');
   const [history,setHistory]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
-  const [text,setText]=useState('');
+  const [text,setText]=useState(draft || '');
   const [loaded,setLoaded]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -60,7 +60,7 @@ export function Notebook({ownerId,onClose}:{ownerId:string;onClose:()=>void}) {
       <label className="paper-kind" htmlFor="journal-kind">วันนี้อยากเขียนเรื่อง <select id="journal-kind" value={kind} disabled={busy} onChange={event=>setKind(event.target.value as Kind)}>{(Object.keys(kinds) as Kind[]).map(k=><option value={k} key={k}>{kinds[k]}</option>)}</select></label>
       {kind==='gratitude'&&<aside className="paper-guide"><strong>เริ่มจากเรื่องเล็ก ๆ ก็ได้นะ</strong><p>♡ วันนี้อยากขอบคุณตัวเองเรื่องอะไร?<br/>♡ ใคร หรือสิ่งไหนที่ทำให้วันนี้ดีขึ้น?<br/>♡ มีอะไรที่เรามีอยู่แล้ว และอยากเก็บไว้ในใจ?</p></aside>}
       <label htmlFor="journal-text">{prompts[kind]}</label>
-      <textarea id="journal-text" value={text} onChange={event=>{setText(event.target.value);setNotice('');}} maxLength={9800} disabled={busy||!loaded} placeholder="วันนี้ฉันอยากขอบคุณ…"/>
+      <textarea id="journal-text" value={text} onChange={event=>{setText(event.target.value);setNotice('');}} maxLength={9800} disabled={busy||!loaded} placeholder={prompts[kind]}/>
       <button className="paper-save" disabled={busy||!loaded||!text.trim()}>{busy?'กำลังเก็บบันทึก…':'เก็บหน้านี้ไว้ในสมุด ♡'}</button>
       <small className="paper-sync">บันทึกในบัญชีของเธอ · ย้อนอ่านได้ทุกอุปกรณ์</small>
     </form> : <section className="paper-history" aria-label="บันทึกของฉัน"><div className="journal-actions"><p>ค่อย ๆ พลิกอ่าน ในวันที่อยากเติมใจ</p><button onClick={()=>void reload()} disabled={busy} aria-label="อัปเดตสมุด">↻</button></div>{!loaded&&!error&&<p role="status">กำลังเปิดสมุด…</p>}{loaded&&!entries.length&&<p className="paper-empty">สมุดยังว่างอยู่<br/>เรื่องเล็ก ๆ ของวันนี้ เป็นหน้าแรกได้นะ ♡</p>}

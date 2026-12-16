@@ -1,3 +1,5 @@
+import { riversidePrompt } from '../../server/services/riversidePrompt.js';
+import { readNote } from '../../src/shared/riverside.js';
 import { settleChat } from '../../server/services/chatQuota.js';
 import { recordAiUsage } from '../../server/services/aiUsage.js';
 import { requireBetaTrial } from '../../server/services/betaTrial.js';
@@ -22,7 +24,7 @@ import {
   type CbtConversationStage,
 } from '../../src/shared/chat-protocol/index.js';
 
-function sanitizeResponse(raw: string, loopContext: LoopChatContext): {
+function sanitizeResponse(raw: string, loopContext: LoopChatContext, river = false): {
   assistant_message: string;
   turn: ChatEngineTurnResponse;
 } {
@@ -115,6 +117,11 @@ function sanitizeResponse(raw: string, loopContext: LoopChatContext): {
     suggested_intervention: (parsed?.suggestedIntervention || parsed?.suggested_intervention || 'reflection') as SuggestedIntervention,
   };
 
+  if (river) {
+    if (!rawMsg || typeof rawMsg !== 'string' || !rawMsg.trim()) throw new Error('Invalid assistant response');
+    if (structuredTurn.safety_state === 'normal') structuredTurn.river = readNote(parsed?.river);
+    return { assistant_message: assistantMsg, turn: structuredTurn };
+  }
   const guidedTurn = applyLoopChat(loopContext, parsed, structuredTurn);
   return { assistant_message: guidedTurn.assistant_message, turn: guidedTurn };
 }
@@ -139,6 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { messages } = req.body;
   try {
 
+  const river = req.body?.experience === "riverside";
   const loopContext = prepareLoopChat(messages, loopGuide);
   const apiKey = process.env.GEMINI_API_KEY || '';
 
@@ -265,7 +273,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           model: modelCandidate,
           contents,
           config: {
-            systemInstruction: DUENG_SATI_UNIFIED_MASTER_PROMPT + loopChatInstruction(loopContext) + pastLoopInstruction(pastLoopContext),
+            systemInstruction: DUENG_SATI_UNIFIED_MASTER_PROMPT + (river ? riversidePrompt : loopChatInstruction(loopContext)) + pastLoopInstruction(pastLoopContext),
             temperature: generationTemperature,
             maxOutputTokens: 2048,
             httpOptions: { timeout: 45000 },
@@ -280,7 +288,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         usageRecorded = true;
         const rawText = response.text || '';
         if (rawText.trim()) {
-          const { assistant_message, turn } = sanitizeResponse(rawText, loopContext);
+          const { assistant_message, turn } = sanitizeResponse(rawText, loopContext, river);
 
           await settleChat(res.locals.chatReservation, true);
           res.locals.chatReservation = undefined;

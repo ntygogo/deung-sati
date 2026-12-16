@@ -110,6 +110,7 @@ apiApp.post('/chat/stream', requireAuth, requireBetaTrial, async (req: Request, 
       requestId,
       exerciseResult,
       loopGuide,
+      river: req.body.experience === "riverside",
       pastLoopContext,
       onAssistantToken: (chunkText: string) => {
         if (!res.writableEnded) {
