@@ -1,11 +1,16 @@
 type VercelRequest = any;
 type VercelResponse = any;
 import { GoogleGenAI } from '@google/genai';
+import { requireAuth } from '../server/middleware/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  let authenticated = false;
+  await requireAuth(req, res, () => { authenticated = true; });
+  if (!authenticated) return;
 
   const { messages } = req.body || {};
   const apiKey =
@@ -44,16 +49,7 @@ ${userText}
     const parsed = JSON.parse(result.text || '{}');
     return res.status(200).json(parsed);
   } catch (err: any) {
-    return res.status(200).json({
-      can_offer_loop: true,
-      title: 'วงจรความคิดปัจจุบัน',
-      event: 'มีเรื่องกระทบใจ',
-      feeling: 'หงุดหงิด / อึดอัดใจ',
-      interpretation: 'คิดว่าเขาจ้องจับผิดหรือไม่เห็นค่า',
-      need_fear: 'อยากให้คนเข้าใจและให้เกียรติ',
-      habitual_response: 'เก็บมากดดันตัวเอง / นอยด์',
-      habitual_result: 'อารมณ์ขุ่นมัวและเสียพลังงาน',
-      new_choice: 'ตั้งสติ หายใจลึกๆ และแยกแยะความจริงกับความคิด',
-    });
+    console.error('Extract loop error:', err?.status || err?.message);
+    return res.status(502).json({ can_offer_loop: false, error: 'Failed to extract loop' });
   }
 }

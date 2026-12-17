@@ -12,7 +12,7 @@ const adapter = {
   queryOne: async (sql) => sql.includes('FROM loop_traces') ? row : null,
   execute: async (sql, params) => { writes.push({ sql, params }); return { affectedRows: 1 }; },
 };
-const Repository = new Function('crypto', 'db', 'companionRepository', 'validateLoopForConfirmation', `${js}; return LoopRepository;`)(crypto, adapter, {}, () => ({ valid: true }));
+const Repository = new Function('crypto', 'db', 'companionRepository', 'validateLoopForConfirmation', 'ConversationRepository', `${js}; return LoopRepository;`)(crypto, adapter, {}, () => ({ valid: true }), class { async assertCanCreateTrace() {} });
 const repo = new Repository(adapter);
 await repo.createTrace('user-test', { trigger: 'event', emotionTags: ['anxious'], practicedSkills: ['awareness'] });
 let write = writes.pop();
