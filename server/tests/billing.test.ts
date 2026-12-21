@@ -24,7 +24,7 @@ const base=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
 async function http(path:string,token?:string,method='GET',body?:unknown,headers:Record<string,string>={}){
   return fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} : {}),...headers},body:body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body)});
 }
-async function signup(email:string){const response=await http('/auth/register',undefined,'POST',{name:'Billing fixture',email,password:'Test-only-long-password-7429'});assert.equal(response.status,200);const {token}=await response.json() as {token:string};const me=await(await http('/auth/me',token)).json() as {id:string};return {token,id:me.id};}
+async function signup(email:string){const response=await http('/auth/register',undefined,'POST',{consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},name:'Billing fixture',email,password:'Test-only-long-password-7429'});assert.equal(response.status,200);const {token}=await response.json() as {token:string};const me=await(await http('/auth/me',token)).json() as {id:string};return {token,id:me.id};}
 const alice=await signup('billing-a@example.test'),bob=await signup('billing-b@example.test');
 const now=Date.now(), day=86400000;
 const secret='whsec_local_fixture_only';

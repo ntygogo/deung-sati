@@ -188,8 +188,9 @@ apiApp.post('/chat/stream', requireAuth, requireBetaTrial, async (req: Request, 
 });
 
 // 5. Structured Loop Extraction endpoint
-apiApp.post('/extract-loop', async (req: Request, res: Response) => {
+apiApp.post('/extract-loop', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (await blockWithoutConsent(req.userId!, res)) return;
     const { messages } = req.body;
     if (!Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: 'Messages array is required' });
@@ -262,15 +263,25 @@ import { loopRepository } from './repositories/loopRepository.js';
 import { economyRepository, EconomyRepository } from './repositories/economyRepository.js';
 import { missionRepository } from './repositories/missionRepository.js';
 import { legacyMigrationService } from './services/legacyMigrationService.js';
+import { acceptPrivacy, privacyStatus, withdrawConsent, ConsentInputError, schedulePurge, blockWithoutConsent } from './services/privacy.js';
+import { REQUIRED_CONSENTS, CONSENT_REQUIRED_CODE } from '../src/shared/privacy.js';
 
 apiApp.post('/auth/register', async (req: Request, res: Response) => {
   try {
-    const { name, email, password, tier } = req.body;
+    const { name, email, password, consents } = req.body;
     if (!name || !email || !password) {
       res.status(400).json({ error: 'Name, email, and password are required' });
       return;
     }
-    const result = await authService.register(name, email, password, tier || 'free');
+    // No account is created without the 18+ confirmation and both consents.
+    if (!REQUIRED_CONSENTS.every(p => consents?.[p] === true)) {
+      res.status(400).json({ code: CONSENT_REQUIRED_CODE, error: 'กรุณายืนยันว่าอายุ 18 ปีขึ้นไป และกดยินยอมให้ครบทุกข้อก่อนสมัคร' });
+      return;
+    }
+    // The tier is always decided by the server, never by the sign-up form.
+    const result = await authService.register(name, email, password, 'free');
+    // If this fails the account still exists; the consent screen asks again before any chat.
+    await acceptPrivacy(result.user.id, consents).catch(e => console.error('[privacy] consent record failed', (e as Error).message));
     setSessionCookie(res, result.token);
     res.json({
       success: true,
@@ -339,35 +350,54 @@ apiApp.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Respo
 // ==========================================
 // 10. USER PRIVACY, CONSENT & DATA RETENTION
 // ==========================================
+apiApp.use('/user', (_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next(); });
+
+apiApp.get('/user/privacy', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    schedulePurge();
+    res.json(await privacyStatus(req.userId!));
+  } catch {
+    res.status(500).json({ error: 'โหลดสถานะความยินยอมไม่สำเร็จ' });
+  }
+});
+
+apiApp.post('/user/privacy/accept', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await acceptPrivacy(req.userId!, req.body?.consents));
+  } catch (err) {
+    res.status(err instanceof ConsentInputError ? 400 : 500).json({ error: err instanceof ConsentInputError ? err.message : 'บันทึกความยินยอมไม่สำเร็จ' });
+  }
+});
+
+apiApp.post('/user/privacy/withdraw', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    res.json(await withdrawConsent(req.userId!, req.body?.purpose));
+  } catch (err) {
+    res.status(err instanceof ConsentInputError ? 400 : 500).json({ error: err instanceof ConsentInputError ? err.message : 'ถอนความยินยอมไม่สำเร็จ' });
+  }
+});
+
 apiApp.get('/user/export-data', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const data = await userRepository.exportUserData(req.userId!);
+    res.setHeader('Content-Disposition', `attachment; filename="deung-sati-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json(data);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch {
+    res.status(500).json({ error: 'ดาวน์โหลดข้อมูลไม่สำเร็จ กรุณาลองอีกครั้ง' });
   }
 });
 
 apiApp.delete('/user/account', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    await userRepository.deleteAccount(req.userId!);
-    res.json({ success: true, message: 'Account and associated data permanently purged' });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-apiApp.post('/user/consent', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const { purpose, granted } = req.body;
-    if (!purpose || typeof granted !== 'boolean') {
-      res.status(400).json({ error: 'purpose and granted are required' });
+    if (!(await authService.verifyPassword(req.userId!, req.body?.password))) {
+      res.status(403).json({ error: 'รหัสผ่านไม่ถูกต้อง บัญชียังไม่ถูกลบ' });
       return;
     }
-    const record = await userRepository.recordConsent(req.userId!, purpose, granted);
-    res.json(record);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    await userRepository.deleteAccount(req.userId!);
+    clearSessionCookie(res);
+    res.json({ success: true, message: 'Account and associated data permanently purged' });
+  } catch {
+    res.status(500).json({ error: 'ลบบัญชีไม่สำเร็จ ข้อมูลยังอยู่ครบ กรุณาลองอีกครั้ง' });
   }
 });
 

@@ -53,11 +53,16 @@ export class UserRepository {
     );
   }
 
+  /** Tables created lazily may not exist yet for a fresh database; treat that as "no rows". */
+  private async optionalQuery(sql: string, params: any[]): Promise<any[]> {
+    try { return await this.adapter.query(sql, params); } catch { return []; }
+  }
+
   async exportUserData(userId: string): Promise<Record<string, any>> {
     const user = await this.findById(userId);
     if (!user) throw new Error('User not found');
 
-    const consents = await this.adapter.query('SELECT purpose, granted, granted_at FROM consent_records WHERE user_id = $1', [userId]);
+    const consents = await this.adapter.query('SELECT purpose, granted, granted_at, revoked_at FROM consent_records WHERE user_id = $1 ORDER BY granted_at ASC', [userId]);
     const answers = await this.adapter.query('SELECT question_key, answer_json, created_at FROM onboarding_answers WHERE user_id = $1', [userId]);
     const companion = await this.adapter.queryOne('SELECT * FROM companions WHERE user_id = $1', [userId]);
     const dna = companion ? await this.adapter.queryOne('SELECT * FROM companion_growth_dna WHERE companion_id = $1', [companion.id]) : null;
@@ -65,16 +70,32 @@ export class UserRepository {
     const loops = await this.adapter.query('SELECT * FROM loop_patterns WHERE user_id = $1', [userId]);
     const wallet = await this.adapter.queryOne('SELECT xp, level, shells, memory_crystals FROM wallets WHERE user_id = $1', [userId]);
     const transactions = await this.adapter.query('SELECT id, currency, amount, balance_after, event_type, created_at FROM currency_transactions WHERE user_id = $1', [userId]);
+    const completedLoops = await this.optionalQuery('SELECT * FROM completed_loops WHERE user_id = $1 ORDER BY created_at ASC', [userId]);
+    const loopDrafts = await this.optionalQuery('SELECT * FROM loop_drafts WHERE user_id = $1', [userId]);
+    const chats = await this.optionalQuery(
+      'SELECT id, parent_trace_id, draft_trace_id, messages_json, updated_at FROM chat_conversations WHERE user_id = $1 AND deleted_at IS NULL ORDER BY updated_at ASC',
+      [userId]
+    );
+    const notebook = await this.optionalQuery('SELECT id, kind, text, created_at FROM notebook_entries WHERE user_id = $1 ORDER BY created_at ASC', [userId]);
+    const futureSelf = await this.optionalQuery('SELECT journal_json, updated_at FROM future_self_journals WHERE user_id = $1', [userId]);
+    const trial = await this.optionalQuery('SELECT started_at, expires_at, interested_at FROM beta_trials WHERE user_id = $1', [userId]);
+    const parse = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } };
 
     return {
       profile: { id: user.id, name: user.name, email: user.email, tier: user.tier, createdAt: user.created_at },
       consents,
       onboardingAnswers: answers,
+      chats: chats.map(c => ({ id: c.id, parentTraceId: c.parent_trace_id, draftTraceId: c.draft_trace_id, updatedAt: c.updated_at, messages: parse(c.messages_json) })),
+      notebook,
+      futureSelf: futureSelf[0] ? { ...parse(futureSelf[0].journal_json), updatedAt: futureSelf[0].updated_at } : null,
       companion: companion ? { ...companion, growthDna: dna } : null,
       loopTraces: traces,
       loopPatterns: loops,
+      completedLoops,
+      loopDrafts,
       wallet,
       currencyLedger: transactions,
+      betaTrial: trial[0] ?? null,
       exportedAt: new Date().toISOString(),
     };
   }

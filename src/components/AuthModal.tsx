@@ -12,6 +12,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePrivacy } from '../context/PrivacyContext';
+import { clearLocalAccountData, deleteAccount, downloadMyData, withdrawConsent } from '../services/privacyApi';
+import { ConsentFields, CrisisHelpLine, CrisisHelpNote, EMPTY_CONSENTS, allConsented } from './PrivacyPieces';
+import { PrivacyPolicy } from './PrivacyPolicy';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -28,7 +32,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode = 'login',
   onSuccess,
 }) => {
-  const { login, register, currentUser, logout } = useAuth();
+  const { login, register, currentUser, logout, forgetSession } = useAuth();
+  const { setStatus: setPrivacyStatus } = usePrivacy();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
   // Form fields
@@ -41,8 +46,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [consents, setConsents] = useState(EMPTY_CONSENTS);
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [accountPanel, setAccountPanel] = useState<'none' | 'withdraw' | 'delete'>('none');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [accountMsg, setAccountMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   if (!isOpen) return null;
+  if (showPolicy) return <PrivacyPolicy onClose={() => setShowPolicy(false)} />;
+
+  const runAccountAction = async (action: () => Promise<void>) => {
+    setIsLoading(true); setAccountMsg(null);
+    try { await action(); }
+    catch (e) { setAccountMsg({ kind: 'error', text: (e as Error).message }); }
+    finally { setIsLoading(false); }
+  };
 
   if (currentUser) return (
     <div className="jar-modal-overlay" onClick={required ? undefined : onClose}>
@@ -55,7 +73,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setIsLoading(true);
           await logout();
           onClose();
-        }}>{isLoading ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}</button>
+        }}>{isLoading ? 'กำลังทำรายการ…' : 'ออกจากระบบ'}</button>
+
+        <section className="privacy-account-tools" aria-label="ข้อมูลของฉัน">
+          <h4>ข้อมูลของฉัน</h4>
+          {accountMsg && <p className={`auth-alert-box ${accountMsg.kind}`} role={accountMsg.kind === 'error' ? 'alert' : 'status'}>{accountMsg.text}</p>}
+          <button type="button" className="privacy-link-btn" onClick={() => setShowPolicy(true)}>เราเก็บอะไร และส่งให้ใคร (ฉบับร่าง)</button>
+          <button type="button" className="btn-continue-guest" disabled={isLoading} onClick={() => runAccountAction(async () => {
+            await downloadMyData();
+            setAccountMsg({ kind: 'success', text: 'ดาวน์โหลดไฟล์ข้อมูลแล้ว ไฟล์นี้มีแชตและบันทึกทั้งหมด เก็บไว้ในที่ปลอดภัยนะ' });
+          })}>ดาวน์โหลดข้อมูลของฉัน</button>
+
+          {accountPanel === 'withdraw' ? (
+            <div className="privacy-confirm-box">
+              <p>ถ้าถอนความยินยอม แชตกับ AI จะหยุดทันที จนกว่าจะกดยินยอมใหม่ ข้อมูลเดิมยังอยู่ ถ้าอยากให้หายด้วย ให้ลบบัญชี</p>
+              <button type="button" className="btn-auth-submit" disabled={isLoading} onClick={() => runAccountAction(async () => {
+                await withdrawConsent('ai_processing');
+                setPrivacyStatus(await withdrawConsent('sensitive_records'));
+              })}>ยืนยันถอนความยินยอม</button>
+              <button type="button" className="btn-continue-guest" onClick={() => setAccountPanel('none')}>ยังไม่ถอน</button>
+            </div>
+          ) : <button type="button" className="btn-continue-guest" onClick={() => setAccountPanel('withdraw')}>ถอนความยินยอม</button>}
+
+          {accountPanel === 'delete' ? (
+            <form className="privacy-confirm-box" onSubmit={e => { e.preventDefault(); void runAccountAction(async () => {
+              await deleteAccount(deletePassword);
+              clearLocalAccountData();
+              forgetSession();
+            }); }}>
+              <p><b>ลบถาวร ย้อนคืนไม่ได้:</b> บัญชี แชตทั้งหมด ลูปที่บันทึก สมุด และประวัติการยินยอมจะหายจากระบบ แนะนำให้ดาวน์โหลดข้อมูลเก็บไว้ก่อน</p>
+              <label className="auth-label" htmlFor="delete-password">ใส่รหัสผ่านเพื่อยืนยันว่าเป็นเจ้าของบัญชี</label>
+              <input id="delete-password" type="password" autoComplete="current-password" className="auth-input" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} required />
+              <button type="submit" className="btn-auth-submit privacy-danger-btn" disabled={isLoading || !deletePassword}>{isLoading ? 'กำลังลบ…' : 'ลบบัญชีและข้อมูลทั้งหมด'}</button>
+              <button type="button" className="btn-continue-guest" onClick={() => { setAccountPanel('none'); setDeletePassword(''); }}>ไม่ลบ</button>
+            </form>
+          ) : <button type="button" className="btn-continue-guest privacy-danger-link" onClick={() => setAccountPanel('delete')}>ลบบัญชี</button>}
+        </section>
         <button type="button" className="btn-continue-guest" onClick={onClose}>ปิดหน้าบัญชี</button>
       </div>
     </div>
@@ -82,7 +135,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setErrorMsg(result.message || 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ');
         }
       } else {
-        const result = await register(name, email, password);
+        const result = await register(name, email, password, consents);
         if (result.success) {
           setSuccessMsg('สร้างบัญชีสำเร็จแล้ว พร้อมเริ่มบันทึกในบัญชีของคุณ 🌱');
           setTimeout(() => {
@@ -126,6 +179,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>}
         </div>
 
+        <CrisisHelpLine />
         <p className="beta-signup-note">ทดลองฟรี 14 วันจากข้อความแรก ไม่มีการเรียกเก็บเงินอัตโนมัติ</p>
         {/* Tab Switcher */}
         <div className="auth-tab-row">
@@ -235,10 +289,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
 
+          {mode === 'register' && <ConsentFields value={consents} onChange={setConsents} onOpenPolicy={() => setShowPolicy(true)} />}
+
           <button
             type="submit"
             className="btn-auth-submit"
-            disabled={isLoading}
+            disabled={isLoading || (mode === 'register' && !allConsented(consents))}
           >
             {isLoading ? (
               <span>กำลังประมวลผล...</span>
@@ -271,6 +327,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ใช้งานต่อในโหมดทดลองใช้ (ไม่ล็อกอิน) →
           </button>}
         </div>
+        <CrisisHelpNote />
       </div>
     </div>
   );

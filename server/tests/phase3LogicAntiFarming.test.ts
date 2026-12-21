@@ -76,7 +76,7 @@ async function runPhase3LogicAntiFarmingSuite() {
     const regA = await postJson('/auth/register', {
       name: 'User Sati A',
       email: 'userA@sati.local',
-      password: 'MindfulPassword123!',
+      password: 'MindfulPassword123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
     });
     assert(regA.status === 200 && regA.data.token, 'User A registered successfully');
     const tokenA = regA.data.token;
@@ -85,7 +85,7 @@ async function runPhase3LogicAntiFarmingSuite() {
     const regB = await postJson('/auth/register', {
       name: 'User Sati B',
       email: 'userB@sati.local',
-      password: 'MindfulPassword456!',
+      password: 'MindfulPassword456!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
     });
     assert(regB.status === 200 && regB.data.token, 'User B registered successfully');
     const tokenB = regB.data.token;

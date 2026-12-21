@@ -33,7 +33,7 @@ async function runSaveIntentAndDraftFlowTests() {
       body: JSON.stringify({
         name: 'Tester Sati',
         email: `tester_${Date.now()}@sati.app`,
-        password: 'Password123!',
+        password: 'Password123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
       }),
     });
     const userData = (await userRes.json()) as any;

@@ -9,7 +9,7 @@ await runMigrations();
 const server=apiApp.listen(0,'127.0.0.1');await once(server,'listening');
 const base=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
 async function req(path:string,method='GET',body?:unknown,token?:string,owner?:string){return fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} :{}),...(owner?{'X-DeungSati-Owner':owner}:{})},...(body?{body:JSON.stringify(body)}:{})});}
-async function user(email:string){const r=await req('/auth/register','POST',{email,name:'Notebook test',password:'Test-only-7491'});assert.equal(r.status,200);const {token}=await r.json() as {token:string};const me=await req('/auth/me','GET',undefined,token);const {id}=await me.json() as {id:string};return {token,id};}
+async function user(email:string){const r=await req('/auth/register','POST',{consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},email,name:'Notebook test',password:'Test-only-7491'});assert.equal(r.status,200);const {token}=await r.json() as {token:string};const me=await req('/auth/me','GET',undefined,token);const {id}=await me.json() as {id:string};return {token,id};}
 try{
  const a=await user('notebook-a@example.test'),b=await user('notebook-b@example.test');
  assert.equal((await req('/notebook')).status,401);
