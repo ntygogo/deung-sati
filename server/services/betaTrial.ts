@@ -52,7 +52,8 @@ export async function requireBetaTrial(req: AuthenticatedRequest, res: Response,
   if (!Array.isArray(req.body?.messages) || !req.body.messages.some((m: any) => m?.role === 'user' && typeof (m.content ?? m.text) === 'string' && (m.content ?? m.text).trim())) { res.status(400).json({error:'กรุณาระบุข้อความ'}); return; }
   // Safety replies are fixed text with no model call, so no usage limit may block them.
   const last = req.body.messages[req.body.messages.length - 1];
-  if (last?.role === 'user' && typeof last.content === 'string' && detectSafetyRisk(last.content.trim())) { next(); return; }
+  const lastText = last?.content ?? last?.text;
+  if (last?.role === 'user' && typeof lastText === 'string' && detectSafetyRisk(lastText.trim())) { next(); return; }
   try { boundChatInput(req.body); } catch (e) { res.status(400).json({error:(e as Error).message}); return; }
   try {
     const trial = await chatAccessStatus(req.userId, true);

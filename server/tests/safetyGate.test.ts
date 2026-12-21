@@ -25,3 +25,14 @@ assert.match(safetyReply('violence').text, /1300/);
 assert.match(safetyReply('violence', 'โดนแฟนตีจนอยากตาย').text, /1323/);
 assert.match(safetyReply('danger').text, /191/);
 console.log('PASS: safety gate cases and everyday-word false positives.');
+
+// Samaritans of Thailand: 02-113-6789, 12:00–22:00 (samaritansthai.com, checked 21 Dec 2026). 02-107-7977 is wrong.
+import { THAI_CRISIS_HOTLINES } from '../../src/shared/chat-protocol/safetyRules.js';
+for (const risk of ['crisis', 'violence', 'danger', 'harm_others', 'medical'] as const) {
+  const reply = safetyReply(risk, 'โดนแฟนตีจนอยากตาย');
+  assert.doesNotMatch(reply.text + reply.quickReplies.join(' '), /107-7977/, risk);
+}
+assert.match(safetyReply('crisis').text, /02-113-6789/);
+assert.ok(THAI_CRISIS_HOTLINES.some((h) => h.phone === '02-113-6789'));
+assert.ok(!THAI_CRISIS_HOTLINES.some((h) => h.phone === '02-107-7977'));
+console.log('PASS: Samaritans number is 02-113-6789.');

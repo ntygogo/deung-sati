@@ -93,7 +93,7 @@ export function evaluateChatEngineTurn(
       intensity: 10,
       readiness: 'story',
       recommended_exercise: null,
-      quick_replies: ['โทร 1323 (ฟรี 24 ชม.)', 'โทร 02-107-7977', 'อยู่ตรงนี้ก่อนนะ'],
+      quick_replies: ['โทร 1323 (ฟรี 24 ชม.)', 'โทร 02-113-6789 (12:00–22:00)', 'อยู่ตรงนี้ก่อนนะ'],
     };
   }
 
