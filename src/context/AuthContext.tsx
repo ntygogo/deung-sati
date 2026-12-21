@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { UserAccount } from '../types';
+import type { ConsentPurpose } from '../shared/privacy';
 
 interface AuthContextType {
   currentUser: UserAccount | null;
@@ -8,9 +9,10 @@ interface AuthContextType {
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  register: (name: string, email: string, password: string, consents: Record<ConsentPurpose, boolean>) => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
   updateProfile: (name: string, email: string) => Promise<{ success: boolean; message?: string }>;
+  forgetSession: () => void;
 }
 
 const AUTH_TOKEN_KEY = 'deung_sati_session_token';
@@ -128,7 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (name: string, email: string, password: string): Promise<{ success: boolean; message?: string }> => {
+  const register = async (name: string, email: string, password: string, consents: Record<ConsentPurpose, boolean>): Promise<{ success: boolean; message?: string }> => {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
 
@@ -150,7 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'X-DeungSati-Client': 'true',
         },
         credentials: 'include',
-        body: JSON.stringify({ name: cleanName, email: cleanEmail, password }),
+        body: JSON.stringify({ name: cleanName, email: cleanEmail, password, consents }),
       });
 
       const data = await res.json();
@@ -211,6 +213,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  /** Used after the server has deleted the account: drop the local session without another request. */
+  const forgetSession = () => { setStoredToken(null); setCurrentUser(null); };
+
   return (
     <AuthContext.Provider
       value={{
@@ -223,6 +228,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         updateProfile,
+        forgetSession,
       }}
     >
       {children}

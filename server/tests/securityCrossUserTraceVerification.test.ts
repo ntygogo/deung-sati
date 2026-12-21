@@ -77,7 +77,7 @@ async function runSecurityCrossUserTraceVerification() {
     const regA = await postJson('/auth/register', {
       name: 'User Sati A',
       email: 'userA@sati.security',
-      password: 'StrongPassword123!',
+      password: 'StrongPassword123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
     });
     assert(regA.status === 200 && Boolean(regA.data.token), 'User A registered with valid session token');
     const tokenA = regA.data.token;
@@ -86,7 +86,7 @@ async function runSecurityCrossUserTraceVerification() {
     const regB = await postJson('/auth/register', {
       name: 'User Sati B',
       email: 'userB@sati.security',
-      password: 'StrongPassword456!',
+      password: 'StrongPassword456!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
     });
     assert(regB.status === 200 && Boolean(regB.data.token), 'User B registered with valid session token');
     const tokenB = regB.data.token;

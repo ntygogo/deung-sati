@@ -36,3 +36,5 @@ server/data/*.db
 
 .vercel
 .env*
+server/data/*.db-shm
+server/data/*.db-wal

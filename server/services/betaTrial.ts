@@ -3,6 +3,7 @@ import { detectSafetyRisk } from '../../src/shared/chat-protocol/safetyRules.js'
 import { boundChatInput, quotaStatus, reserveChat, QuotaError } from './chatQuota.js';
 import { paidCoverage } from './billing.js';
 import { db } from '../db/database.js';
+import { blockWithoutConsent } from './privacy.js';
 import { BETA_TRIAL_DAYS, type BetaTrialStatus } from '../../src/shared/betaTrial.js';
 import { CHAT_ONLY_BETA } from '../../src/shared/release.js';
 import type { AuthenticatedRequest } from '../middleware/auth.js';
@@ -46,14 +47,22 @@ export async function chatAccessStatus(userId: string, start = false, now = Date
   const access = await baseAccessStatus(userId, start, now);
   return {...access, state: 'active', expiresAt: null, daysRemaining: 0, quota: await quotaStatus(userId, !!access.paidUntil, now)};
 }
+function isCrisisRequest(body: any): boolean {
+  const last = Array.isArray(body?.messages) ? body.messages[body.messages.length - 1] : undefined;
+  const lastText = last?.content ?? last?.text;
+  return last?.role === 'user' && typeof lastText === 'string' && !!detectSafetyRisk(lastText.trim());
+}
 export async function requireBetaTrial(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  if (!CHAT_ONLY_BETA) { next(); return; }
+  if (!CHAT_ONLY_BETA) {
+    if (req.userId && !isCrisisRequest(req.body) && await blockWithoutConsent(req.userId, res)) return;
+    next(); return;
+  }
   if (!req.userId) { res.status(401).json({error:'กรุณาเข้าสู่ระบบก่อน'}); return; }
   if (!Array.isArray(req.body?.messages) || !req.body.messages.some((m: any) => m?.role === 'user' && typeof (m.content ?? m.text) === 'string' && (m.content ?? m.text).trim())) { res.status(400).json({error:'กรุณาระบุข้อความ'}); return; }
   // Safety replies are fixed text with no model call, so no usage limit may block them.
-  const last = req.body.messages[req.body.messages.length - 1];
-  const lastText = last?.content ?? last?.text;
-  if (last?.role === 'user' && typeof lastText === 'string' && detectSafetyRisk(lastText.trim())) { next(); return; }
+  // They are also allowed before consent: crisis help never waits behind any step.
+  if (isCrisisRequest(req.body)) { next(); return; }
+  if (await blockWithoutConsent(req.userId, res)) return;
   try { boundChatInput(req.body); } catch (e) { res.status(400).json({error:(e as Error).message}); return; }
   try {
     const trial = await chatAccessStatus(req.userId, true);
