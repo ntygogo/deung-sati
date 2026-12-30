@@ -71,7 +71,8 @@ function sanitizeResponse(raw: string, loopContext: LoopChatContext): {
   assistantMsg = assistantMsg
     .replace(/มีเซง\b|มีเซนส์\b/g, 'จับจังหวะได้')
     .replace(/\bเซง\b/g, 'เซ็ง')
-    .replace(/(\S+)\s+\1/g, (_m, word) => (['มาก', 'จริง', 'บ่อย', 'ค่อย'].includes(word) ? `${word}ๆ` : word))
+    // Whole words only: without the boundaries, "ใช่ไหม มี" lost a letter and became "ใช่ไหมี".
+    .replace(/(^|\s)(\S+)\s+\2(?=\s|$)/g, (_m, lead, word) => lead + (['มาก', 'จริง', 'บ่อย', 'ค่อย'].includes(word) ? `${word}ๆ` : word))
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 

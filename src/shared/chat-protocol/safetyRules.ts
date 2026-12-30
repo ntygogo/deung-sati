@@ -116,6 +116,14 @@ export function detectChatSafetyRisk(messages: ChatMessage[]): SafetyRisk | null
   return detectSafetyRisk(text);
 }
 
+/** The number stays in view for the reply after a crisis or direct-question turn, even if they say it was a joke or refuse to call. */
+export function keepHelpline(previousReply: string, reply: string): string {
+  if (!previousReply.includes('1323') || reply.includes('1323') || !reply.trim()) return reply;
+  return previousReply.includes(UNCLEAR_MARKER)
+    ? `${reply}\n\nถ้าเมื่อไหร่มีความคิดแบบนั้นขึ้นมา โทร 1323 ได้ฟรี 24 ชม.`
+    : `${reply}\n\nถ้ายังไม่อยากโทร ลองทักให้คนที่ไว้ใจมาอยู่ด้วยสักคนก่อนก็ได้ ส่วน 1323 โทรได้ฟรี 24 ชม. ทุกเมื่อที่ความคิดนั้นกลับมา`;
+}
+
 export function safetyReply(risk: SafetyRisk, text = ''): { text: string; quickReplies: string[] } {
   switch (risk) {
     case 'unclear':

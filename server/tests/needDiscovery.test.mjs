@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { safetyReply } from '../../src/shared/chat-protocol/safetyRules.ts';
+import { sanitizeDeungSatiResponse } from '../aiProvider.ts';
 import { prepareLoopChat, applyLoopChat, loopChatInstruction, loopChatReview, LOOP_CHAT_NEED, LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE, LOOP_CHAT_START, LOOP_CHAT_SKIP, NEED_YES, NEED_NO, NEED_UNSURE } from '../../src/shared/chat-protocol/loopChatGuide.ts';
 
 // The model's JSON is supplied by hand here: this checks the app's rules, not the model's quality.
@@ -303,4 +305,73 @@ for (const [need, because] of [
 for (const text of ['เขาต้องการอะไรจากเรา', 'แม่ถามว่าเราต้องการอะไร']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).needRequested, false, text);
 for (const text of [LOOP_CHAT_NEED, 'จริงๆ แล้วเราต้องการอะไรกันแน่', 'ไม่รู้ว่าตัวเองต้องการอะไร']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).needRequested, true, text);
 assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needRequested, false);
+// Found by simulating 12 life stories against the live app on 2026-12-30.
+{
+  for (const yes of ['เออ โดน', 'อืม อาจจะใช่', 'เออใช่ ไม่เคยคิด']) {
+    const c = toProposal();
+    assert.equal(c.say(yes).loop_guide.needCheck.status, 'confirmed', yes);
+  }
+  const no = toProposal();
+  assert.equal(no.say('เออ ไม่ใช่').loop_guide.needCheck.status, 'rejected');
+
+  // The event was already told, and a plain feeling is taken the first time, even if the model misses both.
+  const c = chat();
+  c.say('เพื่อนยืมเงินไปสองหมื่น ผ่านมาครึ่งปีไม่คืน');
+  c.say('เมื่อวานเห็นลงรูปไปเที่ยวญี่ปุ่น');
+  const feel = c.say(LOOP_CHAT_NEED);
+  assert.equal(feel.loop_guide.asked, 'emotion_or_body'); assert.match(feel.assistant_message, /รู้สึกยังไง/);
+  assert.equal(c.say('หงุดหงิดปนเสียใจ').loop_guide.asked, 'needs');
+
+  // A wish given in place of a feeling is an answer, not a mistake.
+  const w = chat();
+  w.say('เมียผมจู้จี้ทุกเรื่องตั้งแต่เช้ายันเย็น'); w.say(LOOP_CHAT_NEED);
+  const why = w.say('อยากให้เมียหุบปากซะบ้าง');
+  assert.equal(why.loop_guide.needAsk, 'why'); assert.equal(why.loop_guide.fields.needs, 'อยากให้เมียหุบปากซะบ้าง');
+
+  // "แม่ง" is not a mother, and a wish about oneself is not about "เขา".
+  const self = chat();
+  self.say('เราผัดงานอีกแล้ว ส่งไม่ทันรอบที่สาม'); self.say('เราแม่งห่วยจริงๆ'); self.say(LOOP_CHAT_NEED);
+  assert.doesNotMatch(self.say('เกลียดตัวเอง หนักหัว').assistant_message, /อีกฝ่าย/);
+  assert.doesNotMatch(self.say('อยากให้ตัวเองทำเสร็จสักเรื่อง').assistant_message, /เขา/);
+
+  // Another answer reused by the model does not count as a fear.
+  const f = chat();
+  f.say(event); f.say(LOOP_CHAT_NEED); f.say('เหนื่อย แต่ก็โกรธตัวเอง'); f.say(WISH); f.say('เพราะเราไม่กล้าพูด');
+  assert.equal(f.say('ก็ต้องทนต่อไป', { needClues: { fear: { quote: 'ก็ต้องทนต่อไป' } } }).loop_guide.needAsk, 'fear');
+
+  // Insisting still counts when they add that they have nothing to do themselves.
+  assert.equal(prepareLoopChat([{ role: 'user', content: 'เขานั่นแหละต้องเปลี่ยน เราไม่ต้องทำอะไร' }]).insists, true);
+  assert.equal(prepareLoopChat([{ role: 'user', content: 'เขาไม่ต้องเปลี่ยนก็ได้' }]).insists, false);
+
+  // "Just venting" gets no menu afterwards.
+  const v = chat();
+  v.say('วันนี้อยากระบายเฉยๆ ไม่ต้องแนะนำนะ');
+  for (const text of ['ลูกค้าด่าเราต่อหน้าคนทั้งร้าน', 'เราเสียใจมาก', 'ไม่มีใครช่วยเลย']) {
+    assert.equal(v.say(text, { loopTrace: { trigger: { quote: text } } }).loop_guide.mode, 'listening', text);
+  }
+}
+{ // Counselling phrases are dropped, and "เข้าใจเลยว่า" does not open every reply.
+  const c = chat();
+  c.say(event, { loopTrace: { trigger: { quote: event } } });
+  const t = c.say('น้อยใจ', { loopTrace: { emotion_or_body: { quote: 'น้อยใจ' } }, loopSummary: 'สัมผัสได้ถึงความน้อยใจที่เกิดขึ้น' });
+  assert.doesNotMatch(t.assistant_message, /สัมผัสได้/);
+  const say = m => applyLoopChat(prepareLoopChat([{ role: 'user', content: 'เหนื่อย' }]), {}, { ...base, assistant_message: m }).assistant_message;
+  assert.equal(say('เข้าใจเลยว่าวันนี้มันยาวมาก'), 'วันนี้มันยาวมาก');
+  assert.equal(say('เข้าใจเลย'), 'เข้าใจเลย');
+}
+{ // The helpline stays in the reply right after a crisis turn, whatever the model's safety label says.
+  const after = (text, risk, safety_state) => applyLoopChat(prepareLoopChat([
+    { role: 'user', content: 'ช่วงนี้คิดไม่อยากมีชีวิตอยู่แล้ว' }, { role: 'assistant', content: safetyReply(risk).text }, { role: 'user', content: text },
+  ]), {}, { ...base, safety_state, assistant_message: 'โอเคครับ ไม่เป็นไรนะ' }).assistant_message;
+  for (const s of ['normal', 'concern', 'crisis']) for (const risk of ['crisis', 'unclear']) {
+    const m = after('ไม่อยากโทรหาใคร', risk, s);
+    assert.match(m, /1323/); assert.doesNotMatch(m, /ครับ/);
+  }
+}
+{ // Tidying repeated words must not eat letters.
+  const tidy = m => sanitizeDeungSatiResponse(JSON.stringify({ assistantMessage: m })).assistant_message;
+  assert.equal(tidy('ไม่แคร์แล้วใช่ไหม มีเรื่องไหนอีก'), 'ไม่แคร์แล้วใช่ไหม มีเรื่องไหนอีก');
+  assert.equal(tidy('ควรคืนแน่นอน นั่นถูกแล้ว'), 'ควรคืนแน่นอน นั่นถูกแล้ว');
+  assert.equal(tidy('เหนื่อย มาก มาก เลย'), 'เหนื่อย มากๆ เลย');
+}
 console.log('PASS: need discovery proposes tentatively, needs agreement, and stops when it should.');
