@@ -134,6 +134,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Invalid messages' });
   }
 
+  // Vercel responses have no `locals`, and safety messages skip the quota step that would create it.
+  res.locals ??= {};
   let trialAllowed = false;
   await requireBetaTrial(req, res, () => { trialAllowed = true; });
   if (!trialAllowed) return;
