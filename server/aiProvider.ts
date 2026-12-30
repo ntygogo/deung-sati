@@ -6,6 +6,8 @@ import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatConte
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
   isCrisisMessage,
+  detectSafetyRisk,
+  safetyReply,
   type ChatEngineTurnResponse,
   type SafetyState,
   type ConversationMode,
@@ -214,10 +216,9 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
     // Priority 0: Crisis Triage Gate (Immediate safety response)
     const currentSafety = safety || await classifySafety(messages);
     if (currentSafety.mode === 'protect' || isCrisisMessage(latestUserMsg)) {
-      const isDomesticViolence = currentSafety.risk_type?.includes('domestic_violence');
-      const crisisText = isDomesticViolence
-        ? `ความปลอดภัยของเธอสำคัญที่สุดเลยนะ... ตอนนี้เธอปลอดภัยดีไหม?\n\nถ้าทำได้โดยไม่เพิ่มความเสี่ยง ลองไปอยู่ในจุดที่ปลอดภัยหรือใกล้คนที่ช่วยได้ หากตกอยู่ในอันตรายหรือรู้สึกไม่ปลอดภัย ขอให้โทรแจ้งสายด่วนช่วยเหลือสังคม 1300 (พม. 24 ชม.) หรือโทร 191 ได้ทันทีนะ เราอยู่ตรงนี้พร้อมช่วยคิดหาความปลอดภัยไปด้วยกัน 🌿`
-        : `ความปลอดภัยและความรู้สึกของเธอสำคัญที่สุดในตอนนี้เลยนะ...\nขอให้เธอหยุดพัก หายใจเข้าลึกๆ ช้าๆ ก่อน\n\nหากรู้สึกว่าอารมณ์ท่วมท้นจนรับไม่ไหว ขอให้โทรหาสายด่วนฟรี 1323 (กรมสุขภาพจิต 24 ชม.) หรือโทร 02-107-7977 (สะมาริตันส์) หรือ 1669 / 191 เพื่อให้มีคนรับฟังและดูแลความปลอดภัยของเธอทันทีนะ 🌿`;
+      const risk = detectSafetyRisk(latestUserMsg)
+        ?? (currentSafety.risk_type?.includes('domestic_violence') ? 'violence' : 'crisis');
+      const { text: crisisText, quickReplies } = safetyReply(risk, latestUserMsg);
       const fullCrisisTurn: ChatEngineTurnResponse = {
         assistant_message: crisisText,
         safety_state: 'crisis',
@@ -228,9 +229,7 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
         intensity: 10,
         readiness: 'story',
         recommended_exercise: null,
-        quick_replies: isDomesticViolence
-          ? ['1300 ศูนย์ช่วยเหลือสังคม', '191 แจ้งเหตุด่วน', 'ตอนนี้ปลอดภัยแล้ว']
-          : ['1323 กรมสุขภาพจิต', '02-107-7977 สะมาริตันส์', '1669 สายด่วนฉุกเฉิน'],
+        quick_replies: quickReplies,
         candidate_loop: null,
         evidence_candidate: null,
         suggested_intervention: 'ground',

@@ -9,7 +9,8 @@ import { GoogleGenAI } from '@google/genai';
 import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatContext } from '../../src/shared/chat-protocol/loopChatGuide.js';
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
-  isCrisisMessage,
+  detectSafetyRisk,
+  safetyReply,
   type ChatEngineTurnResponse,
   type SafetyState,
   type ConversationMode,
@@ -153,17 +154,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const userMsgs = messages.filter((m: any) => m.role === 'user');
   const latestUser = (userMsgs[userMsgs.length - 1]?.content || userMsgs[userMsgs.length - 1]?.text || '').trim();
 
-  const isDomesticViolenceOrThreat =
-    /(พ่อ|แม่|แฟน|สามี|ภรรยา|คนในบ้าน|ครอบครัว).*(ตี|ซ้อม|ทำร้าย|ขู่|ทุบ)|ขู่กู|ขู่จะตี|ขู่จะซ้อม|ขู่จะทำร้าย|กลัวเขาทำร้าย|ไม่ปลอดภัยในบ้าน|จะโดนตี|จะโดนซ้อม/i.test(
-      latestUser
-    );
-
   // Priority 0: Safety & Crisis Gate
-  if (isCrisisMessage(latestUser) || isDomesticViolenceOrThreat) {
-    const isDomesticViolence = isDomesticViolenceOrThreat;
-    const crisisText = isDomesticViolence
-      ? `ความปลอดภัยของเธอสำคัญที่สุดเลยนะ... ตอนนี้เธอปลอดภัยดีไหม?\n\nถ้าทำได้โดยไม่เพิ่มความเสี่ยง ลองไปอยู่ในจุดที่ปลอดภัยหรือใกล้คนที่ช่วยได้ หากตกอยู่ในอันตรายหรือรู้สึกไม่ปลอดภัย ขอให้โทรแจ้งสายด่วนช่วยเหลือสังคม 1300 (พม. 24 ชม.) หรือโทร 191 ได้ทันทีนะ เราอยู่ตรงนี้พร้อมช่วยคิดหาความปลอดภัยไปด้วยกัน 🌿`
-      : `ความปลอดภัยและความรู้สึกของเธอสำคัญที่สุดในตอนนี้เลยนะ...\nขอให้เธอหยุดพัก หายใจเข้าลึกๆ ช้าๆ ก่อน\n\nหากรู้สึกว่าอารมณ์ท่วมท้นจนรับไม่ไหว ขอให้โทรหาสายด่วนฟรี 1323 (กรมสุขภาพจิต 24 ชม.) หรือโทร 02-107-7977 (สะมาริตันส์) หรือ 1669 / 191 เพื่อให้มีคนรับฟังและดูแลความปลอดภัยของเธอทันทีนะ 🌿`;
+  const risk = detectSafetyRisk(latestUser);
+  if (risk) {
+    const { text: crisisText, quickReplies } = safetyReply(risk, latestUser);
     const crisisTurn: ChatEngineTurnResponse = {
       assistant_message: crisisText,
       safety_state: 'crisis',
@@ -174,15 +168,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       intensity: 10,
       readiness: 'story',
       recommended_exercise: null,
-      quick_replies: isDomesticViolence
-        ? ['1300 ศูนย์ช่วยเหลือสังคม', '191 แจ้งเหตุด่วน', 'ตอนนี้ปลอดภัยแล้ว']
-        : ['1323 กรมสุขภาพจิต', '02-107-7977 สะมาริตันส์', '1669 สายด่วนฉุกเฉิน'],
+      quick_replies: quickReplies,
       suggested_intervention: 'ground',
     };
 
     await settleChat(res.locals.chatReservation, false);
     res.locals.chatReservation = undefined;
-    res.write(`event: safety\ndata: ${JSON.stringify({ mode: 'protect', risk_type: isDomesticViolence ? ['domestic_violence'] : ['crisis'] })}\n\n`);
+    res.write(`event: safety\ndata: ${JSON.stringify({ mode: 'protect', risk_type: [risk === 'violence' ? 'domestic_violence' : risk] })}\n\n`);
     res.write(`event: assistant_token\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
     res.write(`event: chunk\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
     res.write(`event: assistant_meta\ndata: ${JSON.stringify(crisisTurn)}\n\n`);

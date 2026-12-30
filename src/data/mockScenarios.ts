@@ -9,7 +9,7 @@ export const THAI_CRISIS_CONTACTS: CrisisContact[] = [
   },
   {
     org: 'สมาคมสะมาริตันส์แห่งประเทศไทย',
-    phone: '02-107-7977',
+    phone: '02-113-6789',
     desc: 'พื้นที่รับฟังด้วยใจ เพื่อป้องกันการทำร้ายตนเอง',
     availability: '12:00 - 22:00 น.',
   },
