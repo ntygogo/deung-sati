@@ -232,6 +232,11 @@ for (const [need, because] of [
   harmed.say('กลัวมาก', { loopTrace: { emotion_or_body: { quote: 'กลัวมาก' }, trigger: { quote: 'แฟนตีเราเมื่อคืน' } } });
   assert.equal(harmed.say(LOOP_CHAT_NEED, guess('ความใกล้ชิด', 'กลัวมาก')).loop_guide.needCheck, undefined);
   assert.equal(prepareLoopChat(harmed.messages).state.needAsk, null);
+  for (const t of ['อยากสำรวจ', 'เขาทำแบบนี้บ่อย', 'ยังกลัวอยู่']) {
+    const turn = harmed.say(t);
+    assert.equal(turn.loop_guide.mode, 'listening', 'no loop practice after harm is described');
+    assert.deepEqual(turn.quick_replies, []);
+  }
   assert.doesNotMatch(harmed.log.join(), /อีกฝ่ายทำยังไง|เพราะอะไรเหรอ/);
   assert.match(loopChatInstruction(prepareLoopChat(harmed.messages)), /Need guesses allowed: false/);
 }

@@ -370,6 +370,10 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     const risk = detectChatSafetyRisk(messages.slice(0, i + 1));
     return Boolean(risk && risk !== 'unclear' && risk !== 'medical');
   });
+  // Harm is a different case from practising one's own loop: stop the practice and leave the turn to the safety rules.
+  if (needGuessBlocked) {
+    state.mode = 'listening'; state.asked = null; state.needAsk = null; state.needFocus = false; state.actionPlanning = false; state.preferListening = true;
+  }
   if (control === 'skip' && state.mode === 'guided' && state.asked) {
     state.skipped = [...new Set([...state.skipped, state.asked])];
     // Declining action while considering choices must not lead straight to another action question.
