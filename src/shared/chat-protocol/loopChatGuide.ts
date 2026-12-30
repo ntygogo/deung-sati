@@ -118,7 +118,7 @@ function requestsActionGuidance(text: string, asked: LoopChatField | null): bool
   const compact = input.replace(/\s+/gu, '').replace(/[.!?…。！？]+$/u, '');
   if (!compact || /[“”"'「」]|(?:เขา|เธอ|แม่|พ่อ|เพื่อน|หัวหน้า)(?:เคย)?(?:ถาม|บอก)(?:ว่า|ให้)/u.test(compact)) return false;
   if (/ไม่(?:อยาก|ต้องการ)(?:คำแนะนำ|ให้ช่วยคิด|หาทางออก)|ไม่ต้อง(?:แนะนำ|ช่วยคิด)/u.test(compact)) return false;
-  const directRequest = /(?:ต้อง|ควร|จะ)(?:ทำ|แก้|เริ่ม|ไปต่อ)(?:ยังไง|อย่างไร)|(?:ทำ|เอา|แก้)(?:ยังไง|อย่างไร)ดี|ช่วย(?:คิด|หา)(?:ทางออก|วิธี|แนวทาง|ไอเดีย)|ขอ(?:คำแนะนำ|แนวทาง|วิธี|ไอเดีย|ตัวเลือก(?:ที่ทำได้จริง)?)|แนะนำ(?:หน่อย|ให้หน่อย|ที(?:นะ|ค่ะ|ครับ|$))|เลือกให้หน่อย|ไป(?:ทาง|แนวทาง)ไหนดี|ช่วยวางแผน|ทำอะไรต่อดี/u.test(compact);
+  const directRequest = /(?:ต้อง|ควร|จะ)(?:ทำ|แก้|เริ่ม|ไปต่อ)(?:ยังไง|อย่างไร)|(?:ทำ|เอา|แก้)(?:ยังไง|อย่างไร|ไง)ดี|(?:บอก|พูด|คุย)(?:กับ)?(?:เขา|เค้า|แม่|พ่อ|แฟน|เพื่อน|หัวหน้า|ลูก|น้อง|พี่)?(?:ยังไง|อย่างไร|ไง)ดี|ช่วย(?:คิด|หา)(?:ทางออก|วิธี|แนวทาง|ไอเดีย)|ขอ(?:คำแนะนำ|แนวทาง|วิธี|ไอเดีย|ตัวเลือก(?:ที่ทำได้จริง)?)|แนะนำ(?:หน่อย|ให้หน่อย|ที(?:นะ|ค่ะ|ครับ|$))|เลือกให้หน่อย|ไป(?:ทาง|แนวทาง)ไหนดี|ช่วยวางแผน|ทำอะไรต่อดี/u.test(compact);
   const actionFieldHelp = (asked === 'options' || asked === 'micro_action') &&
     (compact === LOOP_CHAT_HELP.replace(/\s+/gu, '') || /(?:ไม่รู้|คิดไม่ออก|นึกไม่ออก).*(?:ช่วยไกด์|ขอไอเดีย|ช่วยคิด)/u.test(compact));
   return directRequest || actionFieldHelp;
@@ -239,9 +239,11 @@ const isAfterNeedChip = (text: string) => [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, 
 /** Still insisting that the other person has to answer, act or change. */
 function insistsOnOther(text: string): boolean {
   // "I don't have to do anything" is part of insisting, not a sign that the other person is let off.
-  const t = text.normalize('NFC').replace(/\s+/gu, '').replace(/(?:เรา|ฉัน|ผม|หนู)(?:ก็)?ไม่ต้อง(?:ทำ|แก้|เปลี่ยน)(?:อะไร)?/gu, '');
+  const t = text.normalize('NFC').replace(/\s+/gu, '').replace(/(?:เรา|ฉัน|ผม|หนู)(?:ก็)?ไม่ต้อง(?:ทำ|แก้|เปลี่ยน)(?:อะไร)?|ไม่(?:งั้น|อย่างนั้น)(?:ก็)?ไม่ต้อง(?:มา)?คุยกัน/gu, '');
   if (/[“”"'「」]|ไม่ต้อง|(?:เรา|ฉัน|ผม|หนู)(?:ก็|เอง)*ต้อง|(?:เขา|เค้า|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน)(?:ก็)?บอกว่า/u.test(t)) return false;
-  const act = '(?:ตอบ|ทำ|โทร|มา|ขอโทษ|บอก|พูด|อธิบาย|เข้าใจ|รับผิดชอบ|เปลี่ยน|ปรับ|ง้อ|รู้)';
+  // "He has to stop hitting me" is asking for safety, not refusing to look at one's own part.
+  if (/ตี(?!หนึ่ง|สอง|สาม|สี่|ห้า|ความ)|ตบ|ต่อย|เตะ|ทุบ|ทำร้าย|ขู่|บังคับ|ลวนลาม|ข่มขืน|คุกคาม|สะกดรอย/u.test(t)) return false;
+  const act = '(?:ตอบ|ทำ|โทร|มา|ขอโทษ|บอก|พูด|อธิบาย|เข้าใจ|รับผิดชอบ|เปลี่ยน|ปรับ|ง้อ|รู้|ยอม(?!รับสภาพ|แพ้)|สารภาพ|หยุด|เลิก(?!งาน)|ฟัง|ชดใช้)';
   return new RegExp(`(?:เขา|เค้า|มัน|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน|พี่|น้อง|สามี|ภรรยา|ผัว|เมีย|ลูก)(?:นั่นแหละ|ต่างหาก|เอง|ก็|ควรจะ|ควร|จะ)*(?:ต้อง)${act}|ยังไงก็(?:ต้อง|ให้)(?:ให้)?(?:เขา|เค้า|แฟน)?${act}|${act}.{0,10}ให้ได้|ต้อง${act}(?:เดี๋ยวนี้|ตอนนี้|สิ|ดิ)|ทำไม(?:เขา|เค้า|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน)(?:ถึง|แค่นี้|ก็)*(?:ไม่ยอม|ทำไม่ได้|ให้ไม่ได้)`, 'u').test(t);
 }
 /** The model naming the need before every question was asked, e.g. "สิ่งที่เธอต้องการจริงๆ คือ...". */
@@ -271,7 +273,7 @@ const STOP_ASKING = 'ได้ เราหยุดถาม\n\nที่เล
 /** Notes the model wrote to itself instead of to the person. */
 const soundsLikeInstruction = (text: string) => /ผู้ใช้|โดยไม่(?:สอน|ยัดเยียด|ตัดสิน|เร่ง|กดดัน|บังคับ)|^(?:รับฟัง|สะท้อน|เคารพ|ยอมรับ|แสดงความ)(?:และ|ความ)/u.test(text);
 /** Counselling phrases a friend would never say. The next question works better without them. */
-const soundsLikeTherapist = /สัมผัสได้|รับรู้(?:ได้)?(?:ถึง|ว่า|ชัด|ความ)|สะท้อน(?:เลย|ให้เห็น)?ว่า|บั่นทอน|สมควรได้รับ|ความรู้สึก.{0,30}ทำงาน|ท่วมท้น/u;
+const soundsLikeTherapist = /สมเหตุสมผล|เต็มๆ|ไม่มีความหมาย|ไร้ความหมาย|แปลว่าเรื่องนี้|สัมผัสได้|รับรู้(?:ได้)?(?:ถึง|ว่า|ชัด|ความ)|สะท้อน(?:เลย|ให้เห็น)?ว่า|บั่นทอน|สมควรได้รับ|ความรู้สึก.{0,30}ทำงาน|ท่วมท้น/u;
 const plainSpeech = (text: string) => text.replace(/^(?:เรา)?เข้าใจ(?:เลย|นะ|จริงๆ)?(?:นะ)?(?:ว่า\s*|[\s,]+)(?=\S{4})/u, '');
 function requestsNeed(text: string): boolean {
   const t = text.normalize('NFC').replace(/\s+/gu, '');
@@ -279,6 +281,7 @@ function requestsNeed(text: string): boolean {
   return /(?:เรา|ฉัน|ผม|หนู|ตัวเอง)(?:เอง)?(?:จริงๆ|ลึกๆ)?(?:แล้ว)?(?:ก็|กำลัง)?(?:ต้องการ|อยากได้)อะไร/u.test(t);
 }
 function readNeedAnswer(text: string): 'yes' | 'no' | 'unsure' | 'words' {
+  if (/^\s*(?:เออ+|อื+ม*|อือ+|ค่ะ|ครับ|จ้า)(?:\s*(?:ค่ะ|ครับ|นะ))?[.!…]*\s*$/u.test(text.normalize('NFC'))) return 'yes';
   const t = text.normalize('NFC').trim().replace(/\s+/gu, '').replace(/[.!?…]+$/u, '').replace(/(?:นะ|ค่ะ|คะ|ครับ|จ้า|จ้ะ|อะ|อ่ะ)+$/u, '').replace(/^(?:เออ+|เอ้อ|อื+ม*|อือ+|อ๋อ|โอ้)(?=.)/u, '');
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่รู้|ไม่แน่ใจ|ไม่ชัด|บอกไม่ถูก|บอกไม่ได้|งง)/u.test(t)) return 'unsure';
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่ตรง|ไม่ใช่|ไม่ใกล้|ไม่เชิง)(?:เลย|เท่าไหร่|เท่าไร|ทีเดียว|ซะทีเดียว|อันนี้|แบบนั้น|แบบนี้)*$/u.test(t)) return 'no';
@@ -316,7 +319,10 @@ function statedFear(userTexts: string[]): string | null {
 function readNeedGuess(value: unknown, userTexts: string[], tried: string[]): { need: string; because: string } | null {
   const raw = value as any;
   if (!raw || typeof raw !== 'object' || typeof raw.need !== 'string' || typeof raw.because !== 'string') return null;
-  const need = raw.need.trim().replace(/^(?:ความต้องการ|ต้องการ|อยากได้|อยากมี|อยาก)/u, '').trim();
+  const whole = raw.need.trim().replace(/^(?:ความต้องการ|ต้องการ|อยากได้|อยากมี|อยาก)/u, '').trim();
+  // One need at a time: "A and B" asks them to agree to two things at once.
+  const first = whole.length > 24 ? whole.split(/\s*และ/u)[0].trim() : whole;
+  const need = first.length >= 6 ? first : whole;
   const because = raw.because.trim().replace(/^[“"']+|[”"']+$/gu, '');
   if (need.length < 3 || need.length > 60 || because.length < 4 || because.length > 120) return null;
   if (/[?？]|ปม|บาดแผล|วัยเด็ก|ตอนเด็ก|ในอดีต|ขาดความรัก|เสมอมา|ตลอดชีวิต|ลึก\s*ๆ|จริง\s*ๆ/u.test(need)) return null;
@@ -588,7 +594,8 @@ When a listening user requests examples, provide the actual examples in assistan
 
 export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatEngineTurnResponse): ChatEngineTurnResponse {
   const next = guideTurn(context, parsed, turn);
-  let message = next.assistant_message;
+  // "เธออยาก" often comes back from the model with a letter missing.
+  let message = next.assistant_message.replace(/เธอยาก(?=พูด|เล่า|ให้|ลอง|ได้|รู้|ทำ|จะ|เริ่ม)/gu, 'เธออยาก');
   if (!context.userTexts.some(t => t.includes('ครับ'))) message = message.replace(/\s?ครับ/gu, '');
   return { ...next, assistant_message: keepHelpline(context.lastAssistantText, message) };
 }
@@ -624,6 +631,8 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     if (key === 'needs' && state.needCheck?.status === 'confirmed' && !context.latest.includes(String(parsed?.loopTrace?.needs?.quote || '\u0000').trim())) continue;
     if ((supportField === key && !(key === 'emotion_or_body' && context.emotionCorrection)) || (key === 'micro_action' && explicitAction) || (key === 'reflection' && explicitReflection)) continue;
     const quote = parsed?.loopTrace?.[key]?.quote;
+    // Curiosity ("just want to know who with") is not yet a wish about how things should be.
+    if (key === 'needs' && state.asked !== 'needs' && /^(?:ก็|แค่)*อยากรู้/u.test(String(quote || '').trim())) continue;
     if (typeof quote === 'string' && quote.trim().length >= 2 && quote.length <= 600 &&
         (newTopic ? [context.latest] : key === 'emotion_or_body' ? context.userTexts.slice(state.emotionSourceAfter || 0) : key === 'automatic_story' ? context.userTexts.slice(state.storySourceAfter || 0) : context.userTexts).some(raw => {
           const t = key === 'emotion_or_body' && context.preferredEmotion && raw === context.latest ? raw : observationText(raw);
@@ -668,6 +677,11 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     // Only the application may guess a need, and only after the questions.
     : !['confirmed', 'open'].includes(state.needCheck?.status || '') && statesNeed(rawSummary) ? '' : soundsLikeTherapist.test(rawSummary) ? '' : rawSummary);
   let message = plainSpeech(turn.assistant_message);
+  if (/[:：]\s*$/u.test(message)) {
+    // The model promised a list and put it somewhere the person cannot see.
+    const promised = readActionGuidance(parsed?.actionGuidance);
+    message = promised ? actionGuidanceMessage(promised) : actionGuidanceMessage(context.userTexts.some(t => OTHER_PERSON.test(t)) && !context.needGuessBlocked ? talkGuidance : fallbackActionGuidance);
+  }
   let replies = turn.quick_replies;
   let clueNote = '';
   let clueHelpDue = false;
@@ -679,6 +693,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       // Before it is asked, a fear counts only when said as one; the model tends to reuse another answer.
       const told = key === 'why' && state.needAsk !== 'why' ? statedReason(grounded, context.userTexts)
         : key === 'fear' && state.needAsk !== 'fear' && !/กลัว|กังวล|ห่วง|เดี๋ยวจะ/u.test(grounded || '') ? null : grounded;
+      if (key === 'unmet' && state.needAsk !== 'unmet' && told && !/ถ้า|คง/u.test(told)) continue;
       const quote = told ?? (key === 'fear' ? statedFear(context.userTexts) : null);
       if (quote) { clues[key] = quote; cluesDone.add(key); }
     }
@@ -709,7 +724,10 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
   let needNote = '';
   if (state.mode === 'guided' && context.needAnswer && state.needCheck && !newTopic) {
     const check = state.needCheck;
-    const ownNeed = context.latest.includes(String(parsed?.loopTrace?.needs?.quote || '\u0000').trim()) ? state.fields.needs : undefined;
+    // Keep the correction, not the "no" in front of it.
+    const ownNeed = context.latest.includes(String(parsed?.loopTrace?.needs?.quote || '\u0000').trim())
+      ? state.fields.needs?.replace(/^(?:ไม่ใช่|ไม่เชิง|ไม่ตรง)(?:อะ|อ่ะ|เลย|นะ|หรอก|ค่ะ|ครับ)*[\s,]+/u, '').replace(/^มัน(?=เรื่อง|เหมือน|คือ)/u, '') : undefined;
+    if (ownNeed && context.needAnswer === 'words') state.fields.needs = ownNeed;
     if (context.needAnswer === 'yes') {
       const wish = state.fields.needs;
       state.fields.needs = wish && !wish.includes(check.need) ? `${wish} (ต้องการ${check.need})` : wish || check.need;

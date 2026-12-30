@@ -374,4 +374,30 @@ assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needR
   assert.equal(tidy('ควรคืนแน่นอน นั่นถูกแล้ว'), 'ควรคืนแน่นอน นั่นถูกแล้ว');
   assert.equal(tidy('เหนื่อย มาก มาก เลย'), 'เหนื่อย มากๆ เลย');
 }
+// Second round of the same simulation, after the first fixes went live.
+{
+  assert.equal(toProposal().say('เออ').loop_guide.needCheck.status, 'confirmed');
+  assert.equal(toProposal().say('อืม').loop_guide.needCheck.status, 'confirmed');
+  const own = 'ไม่ใช่อะ มันเรื่องความเคารพมากกว่า';
+  const t = toProposal().say(own, { loopTrace: { needs: { quote: own } } });
+  assert.equal(t.loop_guide.fields.needs, 'เรื่องความเคารพมากกว่า'); assert.doesNotMatch(t.assistant_message, /ไม่ใช่อะ/);
+  for (const text of ['พ่อต้องยอมไปให้ได้ ไม่งั้นไม่ต้องคุยกัน', 'เขาต้องสารภาพมาให้หมดเดี๋ยวนี้']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, true, text);
+  for (const text of ['เขาต้องหยุดตีเรา', 'เขาต้องเลิกขู่เรา', 'เขาต้องไปทำงานต่างจังหวัด', 'แม่ต้องเลิกงานดึก', 'พ่อไม่ต้องไปก็ได้']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, false, text);
+
+  // "How would you feel if not" is not skipped because of a feeling told earlier.
+  const c = chat();
+  c.say(event); c.say(LOOP_CHAT_NEED); c.say(feeling); c.say(WISH);
+  assert.equal(c.say('เพราะเราก็พยายาม', { needClues: { unmet: { quote: feeling } } }).loop_guide.needAsk, 'unmet');
+  // Curiosity is not a wish about the other person.
+  const k = chat();
+  k.say('เมื่อคืนส่องไอจีเขาถึงตีสาม'); k.say('ก็แค่อยากรู้ว่าไปกับใคร', { loopTrace: { needs: { quote: 'อยากรู้ว่าไปกับใคร' } } });
+  assert.equal(k.say(LOOP_CHAT_NEED, { loopTrace: { needs: { quote: 'อยากรู้ว่าไปกับใคร' } } }).loop_guide.fields.needs, undefined);
+  // One need at a time.
+  const g = chat();
+  g.say(event); g.say(LOOP_CHAT_NEED); g.say(feeling); g.say(WISH); g.say('เพราะเราเป็นห่วง'); g.say('คงเหงา');
+  assert.equal(g.say('กลัวโดนทิ้ง', guess('ความมั่นใจว่ายังสำคัญและไม่ถูกทิ้ง', 'กลัวโดนทิ้ง')).loop_guide.needCheck.need, 'ความมั่นใจว่ายังสำคัญ');
+  // A reply that ends by promising a list always has the list.
+  const list = applyLoopChat(prepareLoopChat([{ role: 'user', content: 'หัวหน้าโยนงานมาอีกแล้ว' }]), {}, { ...base, assistant_message: 'ลองเลือกทางที่เข้ากับเธอได้เลย:' });
+  assert.match(list.assistant_message, /1\. .+\n2\. /);
+}
 console.log('PASS: need discovery proposes tentatively, needs agreement, and stops when it should.');
