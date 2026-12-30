@@ -6,7 +6,7 @@ const { runMigrations } = await import('../db/migrator.js');
 const { db } = await import('../db/database.js');
 const { apiApp } = await import('../apiRouter.js');
 const { purgeExpiredChats } = await import('../services/privacy.js');
-const { CHAT_RETENTION_DAYS } = await import('../../src/shared/privacy.js');
+const { CHAT_RETENTION_DAYS, RETENTION_STARTS_AT } = await import('../../src/shared/privacy.js');
 
 await runMigrations();
 const server = apiApp.listen(0, '127.0.0.1');
@@ -65,10 +65,12 @@ try {
   assert.equal(JSON.stringify(data).includes('password_hash'), false);
 
   // 5. Retention: raw chat older than the limit is emptied, a recent one stays.
+  const later = Date.parse(RETENTION_STARTS_AT) + (CHAT_RETENTION_DAYS + 30) * 86400000;
   assert.equal((await req('/loops/conversations/privacy-old', 'PUT', { ...doc, messages: [{ ...doc.messages[0], text: 'เก่ามาก' }] }, token)).status, 200);
-  await db.execute(`UPDATE chat_conversations SET updated_at = $1 WHERE id = 'privacy-old'`, [new Date(Date.now() - (CHAT_RETENTION_DAYS + 1) * 86400000).toISOString().replace('T', ' ').slice(0, 19)]);
-  await db.execute(`UPDATE chat_conversations SET updated_at = $1 WHERE id = 'privacy-chat'`, [new Date(Date.now() - (CHAT_RETENTION_DAYS - 1) * 86400000).toISOString().replace('T', ' ').slice(0, 19)]);
-  assert.equal(await purgeExpiredChats(), 1);
+  await db.execute(`UPDATE chat_conversations SET updated_at = $1 WHERE id = 'privacy-old'`, [new Date(later - (CHAT_RETENTION_DAYS + 1) * 86400000).toISOString().replace('T', ' ').slice(0, 19)]);
+  await db.execute(`UPDATE chat_conversations SET updated_at = $1 WHERE id = 'privacy-chat'`, [new Date(later - (CHAT_RETENTION_DAYS - 1) * 86400000).toISOString().replace('T', ' ').slice(0, 19)]);
+  assert.equal(await purgeExpiredChats(Date.parse(RETENTION_STARTS_AT) + 1000), 0, 'nothing is purged when the policy goes live');
+  assert.equal(await purgeExpiredChats(later), 1);
   const old = await db.queryOne<{ messages_json: unknown; deleted_at: string | null }>(`SELECT messages_json, deleted_at FROM chat_conversations WHERE id = 'privacy-old'`);
   assert.equal(JSON.stringify(old?.messages_json), '[]');
   assert.ok(old?.deleted_at);

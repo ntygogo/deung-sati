@@ -6,8 +6,10 @@
  * review the wording and the age limit before public launch. Bump the version
  * whenever the policy text changes so every user is asked to consent again.
  */
-export const PRIVACY_POLICY_VERSION = '2026-12-21-draft';
+export const PRIVACY_POLICY_VERSION = '2026-12-30-draft';
 export const CHAT_RETENTION_DAYS = 90;
+/** Older chats count from here, so nobody loses a chat the day the policy goes live. Move it later if launch slips. */
+export const RETENTION_STARTS_AT = '2027-01-01T00:00:00Z';
 export const MINIMUM_AGE = 18;
 export const REQUIRED_CONSENTS = ['age_18_plus', 'ai_processing', 'sensitive_records'] as const;
 export type ConsentPurpose = (typeof REQUIRED_CONSENTS)[number];

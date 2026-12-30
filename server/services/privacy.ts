@@ -5,6 +5,7 @@ import { CONVERSATION_SCHEMA } from '../repositories/conversationRepository.js';
 import {
   CHAT_RETENTION_DAYS,
   CONSENT_REQUIRED_CODE,
+  RETENTION_STARTS_AT,
   PRIVACY_POLICY_VERSION,
   REQUIRED_CONSENTS,
   WITHDRAWABLE_CONSENTS,
@@ -88,6 +89,7 @@ export async function blockWithoutConsent(userId: string, res: any): Promise<boo
 
 /** Empties raw chats untouched for CHAT_RETENTION_DAYS. Confirmed loop summaries and notebook entries stay. */
 export async function purgeExpiredChats(now = Date.now(), adapter: IDatabaseAdapter = db): Promise<number> {
+  if (now < Date.parse(RETENTION_STARTS_AT) + CHAT_RETENTION_DAYS * 86400000) return 0;
   await adapter.execute(CONVERSATION_SCHEMA);
   // "YYYY-MM-DD HH:MM:SS+00" compares correctly with SQLite CURRENT_TIMESTAMP text and parses as UTC in Postgres.
   const cutoff = new Date(now - CHAT_RETENTION_DAYS * 86400000).toISOString().replace('T', ' ').slice(0, 19) + '+00';
