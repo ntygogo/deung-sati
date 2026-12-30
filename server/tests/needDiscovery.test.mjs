@@ -400,4 +400,15 @@ assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needR
   const list = applyLoopChat(prepareLoopChat([{ role: 'user', content: 'หัวหน้าโยนงานมาอีกแล้ว' }]), {}, { ...base, assistant_message: 'ลองเลือกทางที่เข้ากับเธอได้เลย:' });
   assert.match(list.assistant_message, /1\. .+\n2\. /);
 }
+// Third round: new stories.
+{
+  for (const text of ['เออ จริง', 'มั้ง', 'ก็จริง']) assert.equal(toProposal().say(text).loop_guide.needCheck.status, 'confirmed', text);
+  for (const text of ['ไม่จริง', 'จริงๆ อยากให้เขาฟังมากกว่า']) assert.notEqual(toProposal().say(text).loop_guide.needCheck.need, undefined, text);
+  assert.notEqual(toProposal().say('ไม่จริง').loop_guide.needCheck.status, 'confirmed');
+  for (const text of ['เหงา', 'ว่างๆ โหวงๆ']) { const c = chat(); c.say(event); c.say(LOOP_CHAT_NEED); assert.equal(c.say(text).loop_guide.fields.emotion_or_body, text); }
+  for (const text of ['ไม่รู้', 'ไม่อยากตอบ', 'ก็บอกไปแล้วไง', 'ข้าม', 'อยากตาย']) { const c = chat(); c.say(event); c.say(LOOP_CHAT_NEED); assert.notEqual(c.say(text).loop_guide.fields.emotion_or_body, text, text); }
+  const g = chat();
+  g.say(event); g.say(LOOP_CHAT_NEED); g.say(feeling); g.say(WISH); g.say('เพราะเราเป็นห่วง'); g.say('คงเหงา');
+  assert.equal(g.say('กลัวโดนทิ้ง', guess('ความสัมพันธ์และความผูกพันกับลูก', 'กลัวโดนทิ้ง')).loop_guide.needCheck.need, 'ความสัมพันธ์และความผูกพันกับลูก');
+}
 console.log('PASS: need discovery proposes tentatively, needs agreement, and stops when it should.');

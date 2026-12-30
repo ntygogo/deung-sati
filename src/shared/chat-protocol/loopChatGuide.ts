@@ -212,6 +212,9 @@ const textOf = (m: Message) => (m.content || m.text || '').trim();
 const emotionWords = '(?:โกรธ|หงุดหงิด|รำคาญ|เศร้า|เสียใจ|น้อยใจ|อิจฉา|หึง|กลัว|กังวล|อาย|โล่ง|ดีใจ|อึดอัด|ตื้อ)';
 /** Everyday words people answer with when asked how it felt. */
 const plainFeeling = new RegExp(`${emotionWords}|โมโห|เหนื่อย|จุก|เจ็บ|ท้อ|เครียด|ผิดหวัง|รู้สึกผิด|ใจสั่น|มือสั่น|หนักหัว|เบื่อ|เซ็ง|เกลียด|ห่วง|แฟบ|ชา(?:ไป|ๆ|$)`, 'u');
+/** A few words given straight after "how did it feel" are the answer, even a word we do not list ("เหงา", "โหวงๆ"). */
+const shortFeeling = (text: string) => text.trim().length >= 2 && text.trim().length <= 20 &&
+  !/ไม่รู้|ไม่แน่ใจ|ไม่อยาก|ไม่เอา|ไม่บอก|ไม่ตอบ|บอกไม่|อธิบายไม่|บอกไปแล้ว|นึกไม่|คิดไม่|ช่วย|หยุด|พอ(?:แล้ว|ก่อน)|ข้าม|ไหม|อะไร|ทำไม|ยังไง|^(?:ใช่|เออ|อือ|อืม|ครับ|ค่ะ|โอเค|ok|ได้|ไม่|ไม่ใช่|ไม่มี|มั้ง|ตาย|\d+)$/iu.test(text.trim());
 function correctsEmotion(text: string): boolean {
   const t = text.replace(/[“”"'「」]/gu, '');
   if (/(?:เขา|แม่|พ่อ|เพื่อน|หัวหน้า)(?:บอก|ถาม)ว่า/u.test(t)) return false;
@@ -286,7 +289,7 @@ function readNeedAnswer(text: string): 'yes' | 'no' | 'unsure' | 'words' {
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่รู้|ไม่แน่ใจ|ไม่ชัด|บอกไม่ถูก|บอกไม่ได้|งง)/u.test(t)) return 'unsure';
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่ตรง|ไม่ใช่|ไม่ใกล้|ไม่เชิง)(?:เลย|เท่าไหร่|เท่าไร|ทีเดียว|ซะทีเดียว|อันนี้|แบบนั้น|แบบนี้)*$/u.test(t)) return 'no';
   if (/แต่|มากกว่า|ไม่ใช่|ไม่ตรง/u.test(t)) return 'words';
-  return /^(?:ก็)?(?:น่าจะ|คง|อาจจะ|อาจ)?(?:ใช่|ตรง|ใกล้|ถูก|โดน|จริงด้วย|อืม+ใช่)/u.test(t) ? 'yes' : 'words';
+  return /^(?:ก็)?(?:น่าจะ|คง|อาจจะ|อาจ)?(?:ใช่|ตรง|ใกล้|ถูก|โดน|จริงด้วย|จริง$|อืม+ใช่|มั้ง$)/u.test(t) ? 'yes' : 'words';
 }
 function readNeedCheck(value: unknown): NeedCheck | undefined {
   const raw = value as Partial<NeedCheck> | null;
@@ -322,7 +325,8 @@ function readNeedGuess(value: unknown, userTexts: string[], tried: string[]): { 
   const whole = raw.need.trim().replace(/^(?:ความต้องการ|ต้องการ|อยากได้|อยากมี|อยาก)/u, '').trim();
   // One need at a time: "A and B" asks them to agree to two things at once.
   const first = whole.length > 24 ? whole.split(/\s*และ/u)[0].trim() : whole;
-  const need = first.length >= 6 ? first : whole;
+  // A bare "ความสัมพันธ์" or "ความหมาย" tells them nothing; keep the longer wording then.
+  const need = first.length >= 14 ? first : whole;
   const because = raw.because.trim().replace(/^[“"']+|[”"']+$/gu, '');
   if (need.length < 3 || need.length > 60 || because.length < 4 || because.length > 120) return null;
   if (/[?？]|ปม|บาดแผล|วัยเด็ก|ตอนเด็ก|ในอดีต|ขาดความรัก|เสมอมา|ตลอดชีวิต|ลึก\s*ๆ|จริง\s*ๆ/u.test(need)) return null;
@@ -557,7 +561,7 @@ NEED CHECK. Need guesses allowed: ${!context.needGuessBlocked}. Current check: $
 Help the user see what they needed AT THAT MOMENT in this event. Listen first: take the feeling and thought from their story. Then, before any guess, the application asks one at a time: what they wanted the other person to do, or how they wanted things to be (loopTrace.needs), why (needClues.why), how they would feel if that did not happen (needClues.unmet), and what fear made the emotion build up (needClues.fear). This path is enough to reach the need; never go into childhood or past wounds. Clue just asked: ${context.state.needAsk || 'none'}. Clues so far: ${JSON.stringify(context.state.needClues || {})}.
 Fill needClues from ANY user message that already contains them so they are not asked twice. why is their reason for the wish. unmet is the feeling they expect if the wish is not met, not the feeling they already described about the event. fear is what they were afraid would happen or be true, not only the word กลัว. Exact user quotes only; leave absent if not said.
 Fill needGuess whenever guesses are allowed and several of feeling, thought, wish, why, unmet and fear are known, using all of them together. The application withholds it until every question has been answered or skipped. The application asks the questions and words the guess, so never state the need, ask about it, or ask these questions in loopSummary or assistantMessage. Until the application has made its guess, do not write ต้องการ, จริงๆ แล้ว, จริงๆ แค่ or ลึกๆ in loopSummary or assistantMessage, and never list possible needs in guideQuestion. Never use ครับ.
-Write needGuess.need in everyday words the person would say themselves, ideally under 30 characters, one need only. Not "ความมั่นคงทางอารมณ์และการได้รับการยอมรับ" but "คนที่อยู่ข้างเราแน่ๆ".
+Write needGuess.need in everyday words the person would say themselves, ideally under 30 characters, one need only. Not "ความมั่นคงทางอารมณ์และการได้รับการยอมรับ" but "คนที่อยู่ข้างเราแน่ๆ". Say what it is about: "ความสัมพันธ์", "ความหมาย" or "ความมั่นใจ" alone is too vague; write "รู้ว่าลูกยังใกล้กับเรา" or "ทำงานแล้วรู้สึกว่ามันคุ้ม" style wording.
 needGuess.need: ONE short Thai noun phrase (under 60 characters) for the need beneath the wish, not a strategy that depends on another person. "อยากให้เขาตอบแชต" is a wish; the need may be "ความชัดเจน" or "ความมั่นใจว่ายังสำคัญกับเขา". Other possible needs: การพัก, การถูกรับฟัง, การยอมรับในสิ่งที่ทำ, ความยุติธรรม, ความปลอดภัย, พื้นที่ของตัวเอง, การได้เลือกเอง, คนช่วยแบ่งเบา, ความใกล้ชิด. Choose from this user's words, not from this list by default.
 needGuess.because: an EXACT contiguous quote from a USER message that supports the guess. No supporting quote means no guess. Never mention childhood, wounds, the past or a personality trait. If the last guess was rejected, offer a clearly different one based on what they said since; never repeat anything in "tried". If they corrected it in their own words, extract those words into loopTrace.needs instead.
 RESISTANCE. User is pushing back (dismissing, testing, mocking, refusing or blaming only others): ${context.resisting}. User puts it all on someone else: ${context.blamesOthers}.
@@ -660,7 +664,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       if (!state.fields.needs) state.fields.needs = context.latest.slice(0, 600);
       state.skipped = [...new Set([...state.skipped, 'emotion_or_body' as const])];
       supportField = null; state.asked = null;
-    } else if (!plainWish && context.latest.length <= 60 && plainFeeling.test(context.latest) && groundedEmotionQuote(context.latest, context.latest)) {
+    } else if (!plainWish && context.latest.length <= 60 && (plainFeeling.test(context.latest) || shortFeeling(context.latest)) && groundedEmotionQuote(context.latest, context.latest)) {
       state.fields.emotion_or_body = context.latest;
       supportField = null;
     }
@@ -732,7 +736,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       const wish = state.fields.needs;
       state.fields.needs = wish && !wish.includes(check.need) ? `${wish} (ต้องการ${check.need})` : wish || check.need;
       state.needCheck = { ...check, status: 'confirmed' };
-      needNote = `ตอนนั้นสิ่งที่เธอต้องการคือ${check.need}นะ`;
+      needNote = `ตอนนั้นสิ่งที่เธอต้องการคือ${check.need}${/ๆ$/u.test(check.need) ? ' ' : ''}นะ`;
     } else if (context.needAnswer === 'words' && ownNeed) {
       state.needCheck = { ...check, need: ownNeed.slice(0, 80), status: 'confirmed' };
       needNote = `ใช้คำของเธอเลยนะ “${ownNeed}”`;
