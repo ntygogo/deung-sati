@@ -223,6 +223,14 @@ for (const leak of ['สิ่งที่เธอต้องการจร�
   assert.match(c.say('จะได้หายเหนื่อย', { loopSummary: 'อ่านมาทั้งเดือนมันเหนื่อยนะครับ' }).assistant_message, /^อ่านมาทั้งเดือนมันเหนื่อยนะ\n/, 'a plain reflection stays');
 }
 
+// The wish or the event is not its own reason: "why" is still asked (skipped live with Gemini).
+for (const quote of ['อยากให้ความเครียดมันเบาลง', 'กดช้อปออนไลน์อีกแล้ว']) {
+  const c = chat();
+  c.say('กดช้อปออนไลน์อีกแล้ว รู้สึกผิดมาก', { loopTrace: { trigger: { quote: 'กดช้อปออนไลน์อีกแล้ว' }, emotion_or_body: { quote: 'รู้สึกผิดมาก' } } });
+  c.say(LOOP_CHAT_NEED);
+  assert.equal(c.say('อยากให้ความเครียดมันเบาลง', { needClues: { why: { quote } } }).loop_guide.needAsk, 'why', quote);
+}
+
 // Unsupported guesses never reach the user.
 for (const [need, because] of [
   ['ความรัก', 'ประโยคที่ไม่เคยพูด'], ['การเยียวยาปมวัยเด็ก', feeling], ['ให้แฟนตอบไวขึ้น', feeling],

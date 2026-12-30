@@ -267,6 +267,12 @@ function groundedClue(value: unknown, userTexts: string[]): string | null {
   if (quote.length < 3 || quote.length > 300) return null;
   return userTexts.some(t => t.includes(quote) && !isControlText(t) && !isHelpText(t) && !requestsNeed(quote)) ? quote : null;
 }
+/** A reason counts as told only when the user gave one. The model tends to quote the wish or the event as its own reason. */
+function statedReason(quote: string | null, userTexts: string[]): string | null {
+  if (!quote) return null;
+  const reason = /เพราะ|จะได้|เพื่อ(?!น)|เนื่องจาก|ไม่งั้น/u;
+  return userTexts.some(t => { const at = t.indexOf(quote); return at >= 0 && (reason.test(quote) || reason.test(t.slice(Math.max(0, at - 12), at))); }) ? quote : null;
+}
 /** A fear already stated in plain words must not be asked about again, even if the model misses it. */
 function statedFear(userTexts: string[]): string | null {
   for (const text of userTexts) {
@@ -597,7 +603,8 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   const cluesDone = new Set(state.needCluesDone);
   if (!newTopic && !context.needGuessBlocked) {
     for (const key of NEED_CLUES) {
-      const quote = groundedClue(parsed?.needClues?.[key]?.quote, context.userTexts) ?? (key === 'fear' ? statedFear(context.userTexts) : null);
+      const grounded = groundedClue(parsed?.needClues?.[key]?.quote, context.userTexts);
+      const quote = (key === 'why' && state.needAsk !== 'why' ? statedReason(grounded, context.userTexts) : grounded) ?? (key === 'fear' ? statedFear(context.userTexts) : null);
       if (quote) { clues[key] = quote; cluesDone.add(key); }
     }
     const asked = state.needAsk;
