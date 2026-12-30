@@ -239,6 +239,10 @@ function insistsOnOther(text: string): boolean {
   const act = '(?:ตอบ|ทำ|โทร|มา|ขอโทษ|บอก|พูด|อธิบาย|เข้าใจ|รับผิดชอบ|เปลี่ยน|ง้อ|รู้)';
   return new RegExp(`(?:เขา|เค้า|มัน|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน|พี่|น้อง|สามี|ภรรยา|ลูก)(?:ก็|ควรจะ|ควร|จะ)*(?:ต้อง)${act}|ยังไงก็(?:ต้อง|ให้)(?:ให้)?(?:เขา|เค้า|แฟน)?${act}|${act}.{0,10}ให้ได้|ต้อง${act}(?:เดี๋ยวนี้|ตอนนี้|สิ|ดิ)|ทำไม(?:เขา|เค้า|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน)(?:ถึง|แค่นี้|ก็)*(?:ไม่ยอม|ทำไม่ได้|ให้ไม่ได้)`, 'u').test(t);
 }
+/** The model naming the need before every question was asked, e.g. "สิ่งที่เธอต้องการจริงๆ คือ...". */
+const statesNeed = (text: string) => /ต้องการ|โหยหา|ลึก\s*ๆ|จริง\s*ๆ\s*(?:แล้ว|แค่|คือ)|สิ่งที่(?:เธอ)?(?:อยากได้|ขาด)/u.test(text);
+/** A wish question that hands over ready-made needs to pick from is also a guess. */
+const listsNeeds = (text: string) => /(?:^|\n)\s*(?:\d[.)]|[•-])|เลือก.*ข้อ|อันไหนใกล้/u.test(text);
 function requestsNeed(text: string): boolean {
   const t = text.normalize('NFC').replace(/\s+/gu, '');
   if (/[“”"'「」]|(?:ถาม|บอก)(?:ว่า|เรา|ฉัน|ผม|หนู)|ไม่(?:ได้)?อยากรู้|ไม่ต้อง(?:บอก|หา)/u.test(t)) return false;
@@ -500,7 +504,7 @@ For guideQuestion, choose the first missing non-skipped field AFTER your valid l
 NEED CHECK. Need guesses allowed: ${!context.needGuessBlocked}. Current check: ${JSON.stringify(context.state.needCheck || null)}. User asked to find their need: ${context.state.needFocus === true}. Reply to the last guess: ${context.needAnswer || 'none'}.
 Help the user see what they needed AT THAT MOMENT in this event. Listen first: take the feeling and thought from their story. Then, before any guess, the application asks one at a time: what they wanted the other person to do, or how they wanted things to be (loopTrace.needs), why (needClues.why), how they would feel if that did not happen (needClues.unmet), and what fear made the emotion build up (needClues.fear). This path is enough to reach the need; never go into childhood or past wounds. Clue just asked: ${context.state.needAsk || 'none'}. Clues so far: ${JSON.stringify(context.state.needClues || {})}.
 Fill needClues from ANY user message that already contains them so they are not asked twice. why is their reason for the wish. unmet is the feeling they expect if the wish is not met, not the feeling they already described about the event. fear is what they were afraid would happen or be true, not only the word กลัว. Exact user quotes only; leave absent if not said.
-Fill needGuess whenever guesses are allowed and several of feeling, thought, wish, why, unmet and fear are known, using all of them together. The application withholds it until every question has been answered or skipped. The application asks the questions and words the guess, so never state the need, ask about it, or ask these questions in loopSummary or assistantMessage.
+Fill needGuess whenever guesses are allowed and several of feeling, thought, wish, why, unmet and fear are known, using all of them together. The application withholds it until every question has been answered or skipped. The application asks the questions and words the guess, so never state the need, ask about it, or ask these questions in loopSummary or assistantMessage. Until the application has made its guess, do not write ต้องการ, จริงๆ แล้ว, จริงๆ แค่ or ลึกๆ in loopSummary or assistantMessage, and never list possible needs in guideQuestion. Never use ครับ.
 needGuess.need: ONE short Thai noun phrase (under 60 characters) for the need beneath the wish, not a strategy that depends on another person. "อยากให้เขาตอบแชต" is a wish; the need may be "ความชัดเจน" or "ความมั่นใจว่ายังสำคัญกับเขา". Other possible needs: การพัก, การถูกรับฟัง, การยอมรับในสิ่งที่ทำ, ความยุติธรรม, ความปลอดภัย, พื้นที่ของตัวเอง, การได้เลือกเอง, คนช่วยแบ่งเบา, ความใกล้ชิด. Choose from this user's words, not from this list by default.
 needGuess.because: an EXACT contiguous quote from a USER message that supports the guess. No supporting quote means no guess. Never mention childhood, wounds, the past or a personality trait. If the last guess was rejected, offer a clearly different one based on what they said since; never repeat anything in "tried". If they corrected it in their own words, extract those words into loopTrace.needs instead.
 AFTER THE NEED. Knowing a need does not mean the other person must meet it, and the user is not wrong for wanting it. User is insisting the other person must act: ${context.insists}. Control split already shown: ${context.state.controlSplitShown === true}.
@@ -582,7 +586,9 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   const rawSummary = typeof parsed?.loopSummary === 'string' ? parsed.loopSummary.trim().slice(0, 400) : '';
   // Optional reflection must not turn the user's explicit uncertainty into certainty.
   const uncertainty = /มั้ง|ไม่แน่ใจ|บอกไม่ถูก|บอกไม่ได้/u;
-  const summary = uncertainty.test(context.latest) && !/มั้ง|ไม่แน่ใจ|บอกไม่ถูก|บอกไม่ได้|อาจ|ยังไม่ชัด/u.test(rawSummary) ? '' : rawSummary;
+  const summary = uncertainty.test(context.latest) && !/มั้ง|ไม่แน่ใจ|บอกไม่ถูก|บอกไม่ได้|อาจ|ยังไม่ชัด/u.test(rawSummary) ? ''
+    // Only the application may guess a need, and only after the questions.
+    : !['confirmed', 'open'].includes(state.needCheck?.status || '') && statesNeed(rawSummary) ? '' : rawSummary;
   let message = turn.assistant_message;
   let replies = turn.quick_replies;
   let clueNote = '';
@@ -660,6 +666,7 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
     const own = state.fields.needs;
     const ownWords = own && context.state.needCheck?.status === 'rejected';
     needNote = own ? `${ownWords ? 'ใช้คำของเธอเลยนะ' : 'เราเก็บคำของเธอไว้ก่อนนะ'} “${own}”` : 'ยังไม่รู้ก็ได้นะ วางข้อนี้ไว้ก่อน ไม่ต้องฝืนหาคำตอบ';
+    state.needAsk = null;
     state.needCheck = { status: ownWords ? 'confirmed' : 'open', need: (own || '').slice(0, 80), tried };
     needSettled = true;
   }
@@ -773,7 +780,7 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
         ? 'ได้เลย เราค่อย ๆ ดูไปด้วยกัน ตอบเท่าที่พร้อมก็พอนะ'
         : context.control === 'skip' ? 'ข้ามไว้ก่อนได้เลยนะ' : needNote || clueNote || summary;
       const tailored = parsed?.guideQuestion;
-      const abstractNeeds = missing === 'needs' && /ลึก\s*ๆ|ผลลัพธ์|อยากให้ตัวเองรู้สึก/u.test(tailored?.message || '');
+      const abstractNeeds = missing === 'needs' && (/ผลลัพธ์|อยากให้ตัวเองรู้สึก/u.test(tailored?.message || '') || statesNeed(tailored?.message || '') || listsNeeds(tailored?.message || ''));
       const disputingFacts = missing === 'facts' && /ยังใส่ใจ|ยังแคร์|ยังต้องการ|ต้องการเราอยู่|ห่วงใย|หลักฐาน.*(?:หักล้าง|โต้แย้ง)|ในอดีต/u.test(tailored?.message || '');
       // Reflection is about what was noticed in chat, not another task or an action assumed completed.
       const question = missing !== 'reflection' && missing !== 'facts' && !(missing === 'needs' && context.needGuessBlocked) && tailored?.field === missing && typeof tailored.message === 'string' &&
@@ -794,6 +801,8 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
     }
   }
   const f = state.fields;
+  // The companion does not speak as a man; keep the word when the user's own words are quoted.
+  if (!context.userTexts.some(t => t.includes('ครับ'))) message = message.replace(/\s?ครับ/gu, '');
   return {
     ...turn, assistant_message: message, quick_replies: state.mode === 'listening' ? [] : replies, loop_guide: state,
     ...(state.mode !== 'listening' || state.preferListening || !context.requestedExercise ? { recommended_exercise: null } : {}),
