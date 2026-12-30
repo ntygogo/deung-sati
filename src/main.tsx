@@ -1,5 +1,5 @@
 import { BillingReturn } from './components/SubscriptionModal';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
@@ -11,10 +11,14 @@ import { LanguageProvider } from './context/LanguageContext';
 import { CompanionProvider } from './context/CompanionContext';
 import { PrivacyProvider, usePrivacy } from './context/PrivacyContext';
 import { ConsentGate } from './components/ConsentGate';
+import { PrinciplesIntro, hasSeenIntro, markIntroSeen } from './components/PrinciplesIntro';
 
 function AccountApp() {
   const { currentUser, isLoading } = useAuth();
+  const [introSeen, setIntroSeen] = useState(hasSeenIntro);
   if (isLoading) return <p role="status">กำลังเปิดพื้นที่ของคุณ…</p>;
+  // Before sign-up and consent, so people know how we talk before they give any data.
+  if (!introSeen) return <PrinciplesIntro onStart={() => { markIntroSeen(); setIntroSeen(true); }} />;
   if (!currentUser) return <AuthModal isOpen required initialMode="register" onClose={() => {}} />;
   // Remount account-owned state and chat when the identity changes.
   // Guest drafts remain in their existing local storage and are not uploaded.

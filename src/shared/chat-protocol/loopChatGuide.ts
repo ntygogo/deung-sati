@@ -500,7 +500,7 @@ Fill needGuess whenever guesses are allowed and several of feeling, thought, wis
 needGuess.need: ONE short Thai noun phrase (under 60 characters) for the need beneath the wish, not a strategy that depends on another person. "อยากให้เขาตอบแชต" is a wish; the need may be "ความชัดเจน" or "ความมั่นใจว่ายังสำคัญกับเขา". Other possible needs: การพัก, การถูกรับฟัง, การยอมรับในสิ่งที่ทำ, ความยุติธรรม, ความปลอดภัย, พื้นที่ของตัวเอง, การได้เลือกเอง, คนช่วยแบ่งเบา, ความใกล้ชิด. Choose from this user's words, not from this list by default.
 needGuess.because: an EXACT contiguous quote from a USER message that supports the guess. No supporting quote means no guess. Never mention childhood, wounds, the past or a personality trait. If the last guess was rejected, offer a clearly different one based on what they said since; never repeat anything in "tried". If they corrected it in their own words, extract those words into loopTrace.needs instead.
 AFTER THE NEED. Knowing a need does not mean the other person must meet it, and the user is not wrong for wanting it. User is insisting the other person must act: ${context.insists}. Control split already shown: ${context.state.controlSplitShown === true}.
-When the user insists, the application separates what they can and cannot control; loopSummary should only acknowledge how much they want it, in one warm sentence without agreeing that the other person must comply, blaming either side, or telling them to calm down. If the split was already shown, stay with the feeling and do not repeat or argue it.
+When the user insists, the application separates what they can and cannot control; loopSummary should only acknowledge how much they want it, in one warm sentence without agreeing that the other person must comply, blaming either side, or telling them to calm down. If the split was already shown, do not repeat it; the application states once more, plainly, that they cannot force the other person.
 Every actionGuidance option must be something the USER can do, never a way to make, test, punish or pressure the other person. For "${LOOP_CHAT_TALK}": a calm moment, what happened, their feeling, the need, and one small request the other person may decline; include a short sentence in the user's own words. For "${LOOP_CHAT_NEXT_TIME}": two or three things to try next time. For "${LOOP_CHAT_SELF_CARE}": care that works even if the other person never gives it. If need guesses are not allowed above, do not suggest opening up to or confronting that person; put safety and trusted people first.
 Field meaning matters: emotion_or_body holds sensations (e.g. "อัดแน่นในหัว") and feelings. automatic_story is the actual interpretation/prediction/self-talk (e.g. "เงินจะไม่พอ", "เราไม่สำคัญ"), NOT a sensation or the label "ด่าตัวเอง". If no thought content is known leave it absent. A quote must be copied EXACTLY, not summarized; prefer the latest explicit clarification over a vague older phrase. One USER sentence can support multiple fields. Do not discard an explicit action just because earlier turns expressed uncertainty.
 If the user does not understand, cannot find an answer, asks why/how, or still needs help exploring the current question, set guideSupport.needed=true. In guideSupport.message gently acknowledge that not knowing is okay, explain the current idea in plain Thai using their actual story, and ask at most ONE smaller, concrete observation question. Do not repeat the original abstract question. Stay with the current field unless practical action guidance was explicitly requested; in that case use actionGuidance and help them find a way forward now. Label examples as possibilities that may not fit; do not interpret examples or uncertainty as the user's answer. If they remain unsure, try a different angle and explicitly allow pausing. Brief genuine observations such as “เสียใจ” are valid answers, not a reason to interrogate them further.
@@ -637,7 +637,10 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   let needSettled = state.needCheck?.status === 'confirmed' || state.needCheck?.status === 'open';
   const tried = state.needCheck?.tried || [];
   const canInvolveOther = !context.needGuessBlocked && context.userTexts.some(t => OTHER_PERSON.test(t));
-  const splitDue = context.insists && needSettled && canInvolveOther && !state.controlSplitShown && !state.preferListening && !newTopic;
+  const insistDue = context.insists && needSettled && canInvolveOther && !state.preferListening && !newTopic;
+  const splitDue = insistDue && !state.controlSplitShown;
+  const plainTruth = 'เราตอบแทนเขาไม่ได้ และเธอก็บังคับให้เขาทำไม่ได้ ความจริงตรงนี้ไม่เปลี่ยน แม้จะอยากให้เปลี่ยนแค่ไหน\n\nเธอจะรอเขาต่อ หรือจะเริ่มจากส่วนที่ตัวเองทำได้?';
+
   const needDue = state.needCheck?.status === 'rejected' || supportField === 'needs' || (!supportField && (state.needFocus || Boolean(state.fields.needs)));
   const readyToGuess = groundworkDone && !nextClue && knownClues >= 1 && knownCount >= 3;
   const needGuess = state.mode === 'guided' && (!context.control || (context.control === 'skip' && Boolean(context.state.needAsk))) && !context.actionGuidanceRequested && !state.actionPlanning && !needSettled && !newTopic &&
@@ -693,10 +696,14 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   } else if (splitDue) {
     state.controlSplitShown = true; state.needFocus = false; state.needAsk = null; state.asked = null; state.mode = 'review';
     message = [
-      summary || 'เธออยากให้เขาทำแบบนั้นมากจริงๆ นะ',
-      'ลองแยกดูด้วยกันนะ\n• คุมไม่ได้: เขาจะทำไหม ทำเมื่อไหร่ และเขาคิดอะไรอยู่\n• คุมได้: เธอจะบอกเขายังไง จะรอแค่ไหน และจะดูแลใจตัวเองยังไงระหว่างนี้',
-      'ในส่วนที่คุมได้ อยากเริ่มดูอันไหนก่อน?',
+      summary || 'เธออยากให้เขาทำแบบนั้นมากจริงๆ',
+      'แต่พูดตามจริง เธอบังคับให้เขาทำไม่ได้\n• คุมไม่ได้: เขาจะทำไหม ทำเมื่อไหร่ และเขาคิดอะไรอยู่\n• คุมได้: เธอจะบอกเขายังไง จะรอแค่ไหน และจะดูแลใจตัวเองยังไงระหว่างนี้',
+      'ในส่วนที่คุมได้ เธอจะเริ่มจากอันไหน?',
     ].join('\n\n');
+    replies = [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE];
+  } else if (insistDue && context.lastAssistantText !== plainTruth) {
+    state.actionPlanning = false; state.asked = null; state.mode = 'review';
+    message = plainTruth;
     replies = [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE];
   } else if (clueDue) {
     const reflection = context.control === 'start' ? 'ได้เลย เราค่อย ๆ ดูไปด้วยกัน ตอบเท่าที่พร้อมก็พอนะ'

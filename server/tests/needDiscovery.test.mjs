@@ -185,7 +185,10 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
   }
   const talk = say(LOOP_CHAT_TALK);
   assert.match(talk.assistant_message, /ได้หรือไม่ได้/);
-  assert.doesNotMatch(say('แต่เขาต้องตอบสิ').assistant_message, /คุมไม่ได้/, 'the split is not repeated');
+  const again = say('แต่เขาต้องตอบสิ');
+  assert.match(again.assistant_message, /บังคับให้เขาทำไม่ได้/);
+  assert.doesNotMatch(again.assistant_message, /•/, 'the split is not repeated');
+  assert.doesNotMatch(say('เขาต้องตอบสิ').assistant_message, /ความจริงตรงนี้/, 'nor the same sentence twice in a row');
   if (process.env.SHOW) console.log(log.join('\n\n'), '\n=====');
 }
 for (const [reply, status] of [['ใช่ แต่เขาต้องตอบเราสิ', 'confirmed'], ['ไม่รู้แหละ ยังไงก็ต้องให้เขาตอบให้ได้', 'open']]) {
