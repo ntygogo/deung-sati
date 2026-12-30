@@ -149,6 +149,16 @@ export class AuthService {
     return { user, token };
   }
 
+  /** Re-checks the password before a destructive action such as deleting the account. */
+  async verifyPassword(userId: string, password: string): Promise<boolean> {
+    if (typeof password !== 'string' || !password) return false;
+    const user = await this.adapter.queryOne<UserRecord>('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [userId]);
+    if (!user) return false;
+    const computed = Buffer.from(await AuthService.hashPassword(password, user.salt), 'hex');
+    const expected = Buffer.from(user.password_hash, 'hex');
+    return computed.length === expected.length && crypto.timingSafeEqual(computed, expected);
+  }
+
   async createSession(userId: string): Promise<string> {
     const sessionId = `ses_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const rawToken = AuthService.generateSessionToken();

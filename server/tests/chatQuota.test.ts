@@ -5,6 +5,7 @@ import { SqliteDatabaseAdapter } from '../db/sqliteAdapter.js';
 import { PostgresDatabaseAdapter } from '../db/postgresAdapter.js';
 import { runMigrations } from '../db/migrator.js';
 import { authService } from '../services/authService.js';
+import { acceptPrivacy } from '../services/privacy.js';
 import handler from '../../api/chat/stream.js';
 import { apiApp } from '../apiRouter.js';
 import { once } from 'node:events';
@@ -18,6 +19,7 @@ setTestDatabase(pgUrl ? new PostgresDatabaseAdapter(pgUrl) : new SqliteDatabaseA
 await runMigrations();
 const fixture = await authService.register('Quota fixture', `quota-${Date.now()}@example.test`, 'Fixture-only-long-password');
 const user = fixture.user.id;
+await acceptPrivacy(user, {age_18_plus:true,ai_processing:true,sensitive_records:true});
 let now = Date.parse('2026-09-27T10:00:00Z');
 const tick = () => now += 6000;
 
@@ -66,6 +68,7 @@ await test('daily quota, reservations and bounded input', async t => {
     await t.test('both chat handlers release reservations when the provider is unavailable', async () => {
       process.env.GEMINI_API_KEY=''; process.env.GOOGLE_API_KEY='';
       const account=await authService.register('Quota endpoint', `quota-endpoint-${Date.now()}@example.test`, 'Fixture-only-long-password');
+      await acceptPrivacy(account.user.id, {age_18_plus:true,ai_processing:true,sensitive_records:true});
       const headers={authorization:`Bearer ${account.token}`};
       let output='';
       const response:any={locals:{},status(){return this;},json(){throw new Error('Unexpected rejection');},setHeader(){},writeHead(){},write(s:string){output+=s;},end(){}};
@@ -74,6 +77,7 @@ await test('daily quota, reservations and bounded input', async t => {
       assert.equal((await quotaStatus(account.user.id,false)).used,0);
       assert.equal(Number((await db.queryOne<{n:number}>("SELECT COUNT(*) AS n FROM chat_quota_requests WHERE user_id = $1 AND status = 'pending'",[account.user.id]))?.n),0);
       const second=await authService.register('Quota express', `quota-express-${Date.now()}@example.test`, 'Fixture-only-long-password');
+      await acceptPrivacy(second.user.id, {age_18_plus:true,ai_processing:true,sensitive_records:true});
       const server=apiApp.listen(0,'127.0.0.1'); await once(server,'listening');
       try {
         const res=await fetch(`http://127.0.0.1:${(server.address() as {port:number}).port}/chat/stream`,{method:'POST',headers:{'Content-Type':'application/json',authorization:`Bearer ${second.token}`},body:JSON.stringify({messages:[{role:'user',content:'วันนี้อยากคุย'}],quotaRequestId:'express-failure'})});

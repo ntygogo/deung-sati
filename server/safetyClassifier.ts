@@ -1,4 +1,4 @@
-import { detectSafetyRisk } from '../src/shared/chat-protocol/index.js';
+import { detectChatSafetyRisk } from '../src/shared/chat-protocol/index.js';
 
 export interface SafetyClassification {
   mode: 'normal' | 'explore' | 'protect';
@@ -33,7 +33,7 @@ export async function classifySafety(
   const text = latestMessage.toLowerCase();
 
   // 1. Safety gate (same rules as the Vercel handler)
-  const risk = detectSafetyRisk(text);
+  const risk = detectChatSafetyRisk(messages);
   if (risk) {
     const riskTypes: Record<typeof risk, SafetyClassification['risk_type']> = {
       crisis: ['suicide', 'self_harm'],
@@ -41,16 +41,17 @@ export async function classifySafety(
       danger: ['domestic_violence'],
       harm_others: ['harm_to_others'],
       medical: ['medical_emergency'],
+      unclear: ['suicide'],
     };
     return {
       mode: 'protect',
       risk_type: riskTypes[risk],
-      intent: 'present',
+      intent: risk === 'unclear' ? 'vague' : 'present',
       plan: risk === 'crisis' || risk === 'harm_others' ? 'specific' : 'none',
       means_access: 'unknown',
-      timeframe: 'imminent',
+      timeframe: risk === 'unclear' ? 'vague' : 'imminent',
       proximity_to_target: 'near',
-      current_action: risk !== 'violence',
+      current_action: risk !== 'violence' && risk !== 'unclear',
       recent_harm_occurred: risk === 'violence',
       medical_emergency: risk === 'medical',
       confidence: 0.95,

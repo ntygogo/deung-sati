@@ -9,7 +9,7 @@ import { GoogleGenAI } from '@google/genai';
 import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatContext } from '../../src/shared/chat-protocol/loopChatGuide.js';
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
-  detectSafetyRisk,
+  detectChatSafetyRisk,
   safetyReply,
   type ChatEngineTurnResponse,
   type SafetyState,
@@ -155,7 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const latestUser = (userMsgs[userMsgs.length - 1]?.content || userMsgs[userMsgs.length - 1]?.text || '').trim();
 
   // Priority 0: Safety & Crisis Gate
-  const risk = detectSafetyRisk(latestUser);
+  const risk = detectChatSafetyRisk(messages);
   if (risk) {
     const { text: crisisText, quickReplies } = safetyReply(risk, latestUser);
     const crisisTurn: ChatEngineTurnResponse = {
@@ -169,12 +169,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       readiness: 'story',
       recommended_exercise: null,
       quick_replies: quickReplies,
+      loop_guide: loopContext.state,
       suggested_intervention: 'ground',
     };
 
     await settleChat(res.locals.chatReservation, false);
     res.locals.chatReservation = undefined;
-    res.write(`event: safety\ndata: ${JSON.stringify({ mode: 'protect', risk_type: [risk === 'violence' ? 'domestic_violence' : risk] })}\n\n`);
+    res.write(`event: safety\ndata: ${JSON.stringify({ mode: 'protect', risk_type: [risk === 'violence' ? 'domestic_violence' : risk === 'unclear' ? 'crisis' : risk] })}\n\n`);
     res.write(`event: assistant_token\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
     res.write(`event: chunk\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
     res.write(`event: assistant_meta\ndata: ${JSON.stringify(crisisTurn)}\n\n`);

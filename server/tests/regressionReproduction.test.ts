@@ -45,7 +45,7 @@ async function runVerificationTests() {
       body: JSON.stringify({
         name: 'Sati Tester',
         email: `tester_${Date.now()}@sati.app`,
-        password: 'Password123!',
+        password: 'Password123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
       }),
     });
     const regData = (await regRes.json()) as any;
@@ -242,7 +242,7 @@ async function runVerificationTests() {
       body: JSON.stringify({
         name: 'Guest Tester',
         email: `test_guest_pers_${Date.now()}@example.com`,
-        password: 'Password123!',
+        password: 'Password123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
       }),
     });
     const regData17 = (await regRes17.json()) as any;
@@ -743,7 +743,7 @@ async function runVerificationTests() {
       body: JSON.stringify({
         name: 'Another User',
         email: `other_${Date.now()}@sati.app`,
-        password: 'Password123!',
+        password: 'Password123!', consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},
       }),
     });
     const regData2 = (await regRes2.json()) as any;
