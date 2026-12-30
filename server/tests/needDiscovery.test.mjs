@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { prepareLoopChat, applyLoopChat, loopChatInstruction, loopChatReview, LOOP_CHAT_NEED, LOOP_CHAT_START, LOOP_CHAT_SKIP, NEED_YES, NEED_NO, NEED_UNSURE } from '../../src/shared/chat-protocol/loopChatGuide.ts';
+import { prepareLoopChat, applyLoopChat, loopChatInstruction, loopChatReview, LOOP_CHAT_NEED, LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE, LOOP_CHAT_START, LOOP_CHAT_SKIP, NEED_YES, NEED_NO, NEED_UNSURE } from '../../src/shared/chat-protocol/loopChatGuide.ts';
 
 // The model's JSON is supplied by hand here: this checks the app's rules, not the model's quality.
 const base = { assistant_message: 'รับฟังอยู่', safety_state: 'normal', mode: 'HOLD', capacity: 'medium', user_intent: 'understand', readiness: 'story', quick_replies: [] };
@@ -16,6 +16,7 @@ function chat(guide) {
   return { say, log, messages };
 }
 const event = 'แฟนอ่านแชตแล้วไม่ตอบมาห้าชั่วโมง';
+const WISH = 'อยากให้เขาทักมาบอกสักคำว่ายุ่งอยู่';
 const feeling = 'น้อยใจ';
 const guess = (need, because) => ({ needGuess: { need, because } });
 
@@ -24,7 +25,20 @@ function toProposal() {
   c.say(event, { loopTrace: { trigger: { quote: event } } });
   const offer = c.say('น้อยใจมาก เหมือนเราไม่สำคัญ', { loopTrace: { emotion_or_body: { quote: feeling }, automatic_story: { quote: 'เหมือนเราไม่สำคัญ' } }, loopSummary: 'ห้าชั่วโมงที่รอ มันน้อยใจนะ' });
   assert.ok(offer.quick_replies.includes(LOOP_CHAT_NEED));
-  const turn = c.say(LOOP_CHAT_NEED, guess('ความมั่นใจว่ายังสำคัญ', 'เหมือนเราไม่สำคัญ'));
+  // A guess offered early by the model is withheld until every question is answered, in Natti's order.
+  const early = guess('ความมั่นใจว่ายังสำคัญ', 'เหมือนเราไม่สำคัญ');
+  assert.match(c.say(LOOP_CHAT_NEED, early).assistant_message, /อยากให้อีกฝ่ายทำยังไง/);
+  const why = c.say('อยากให้เขาทักมาบอกสักคำว่ายุ่งอยู่', early);
+  assert.equal(why.loop_guide.needAsk, 'why');
+  assert.match(why.assistant_message, /เพราะอะไร/);
+  const unmet = c.say('จะได้รู้ว่าเขายังนึกถึงเรา', { ...early, loopSummary: 'แค่คำเดียวก็รู้ว่ายังนึกถึงกันนะ' });
+  assert.equal(unmet.loop_guide.needAsk, 'unmet');
+  assert.match(unmet.assistant_message, /ถ้าเขาไม่ทำแบบนั้น/);
+  const fear = c.say('คงรู้สึกเหมือนรออยู่คนเดียว', early);
+  assert.equal(fear.loop_guide.needAsk, 'fear');
+  for (const t of [why, unmet, fear]) { assert.doesNotMatch(t.assistant_message, /ลองเดา/); assert.equal((t.assistant_message.match(/\?/g) || []).length, 1); }
+  const turn = c.say('กลัวว่าเขาจะค่อยๆ หายไป', early);
+  assert.equal(turn.loop_guide.needAsk, null);
   return { ...c, turn };
 }
 
@@ -35,14 +49,14 @@ function toProposal() {
   assert.match(turn.assistant_message, /อาจกำลังต้องการความมั่นใจว่ายังสำคัญ ใกล้ไหม/);
   assert.equal((turn.assistant_message.match(/\?/g) || []).length, 1);
   assert.deepEqual(turn.quick_replies, [NEED_YES, NEED_NO, NEED_UNSURE]);
-  assert.equal(turn.loop_guide.fields.needs, undefined);
+  assert.equal(turn.loop_guide.fields.needs, WISH);
   const yes = say(NEED_YES);
-  assert.equal(yes.loop_guide.fields.needs, 'ความมั่นใจว่ายังสำคัญ');
+  assert.equal(yes.loop_guide.fields.needs, `${WISH} (ต้องการความมั่นใจว่ายังสำคัญ)`);
   assert.equal(yes.loop_guide.needCheck.status, 'confirmed');
-  assert.equal(loopChatReview(yes.loop_guide).needs, 'ความมั่นใจว่ายังสำคัญ');
+  assert.equal(loopChatReview(yes.loop_guide).needs, yes.loop_guide.fields.needs);
   // The agreed need survives a later turn, even if the model re-extracts an older phrase.
   const later = say('ขอบคุณนะ', { loopTrace: { needs: { quote: 'เหมือนเราไม่สำคัญ' } } });
-  assert.equal(later.loop_guide.fields.needs, 'ความมั่นใจว่ายังสำคัญ');
+  assert.equal(later.loop_guide.fields.needs, yes.loop_guide.fields.needs);
   if (process.env.SHOW) console.log(log.join('\n\n'), '\n=====');
 }
 // Rejected: one different guess, then the question is put down.
@@ -52,7 +66,7 @@ function toProposal() {
   assert.match(second.assistant_message, /ต้องการความชัดเจน/);
   const third = say(NEED_NO, guess('การพัก', feeling));
   assert.equal(third.loop_guide.needCheck.status, 'open');
-  assert.equal(third.loop_guide.fields.needs, undefined);
+  assert.equal(third.loop_guide.fields.needs, WISH);
   assert.doesNotMatch(third.assistant_message, /การพัก/);
   if (process.env.SHOW) console.log(log.join('\n\n'), '\n=====');
 }
@@ -77,7 +91,7 @@ for (const reply of [NEED_UNSURE, 'ไม่แน่ใจเลย', LOOP_CHAT
   const { say } = toProposal();
   const turn = say(reply, guess('ความชัดเจน', feeling));
   assert.equal(turn.loop_guide.needCheck.status, 'open', reply);
-  assert.equal(turn.loop_guide.fields.needs, undefined, reply);
+  assert.equal(turn.loop_guide.fields.needs, WISH, reply);
   assert.doesNotMatch(turn.assistant_message, /ความชัดเจน/, reply);
 }
 for (const reply of ['ใช่ แต่ก็ไม่ทั้งหมด', 'ไม่ใช่', 'ยังไม่ค่อยใช่']) {
@@ -92,7 +106,7 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
 // In the full exploration the check follows the needs question, then the flow goes on to options.
 {
   const fields = { trigger: event, emotion_or_body: feeling, automatic_story: 'เหมือนเราไม่สำคัญ', facts: event };
-  const guide = { mode: 'guided', fields, asked: 'needs', skipped: [], nextOfferAt: 2 };
+  const guide = { mode: 'guided', fields, asked: 'needs', skipped: [], nextOfferAt: 2, needClues: { fear: 'กลัวถูกทิ้ง' }, needCluesDone: ['why', 'unmet', 'fear'] };
   const c = chat(guide);
   const wish = 'อยากให้เขาบอกสักคำว่ายุ่ง';
   const p = c.say(wish, { loopTrace: { needs: { quote: wish } }, ...guess('ความชัดเจน', wish) });
@@ -100,10 +114,94 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
   const y = c.say('ใช่เลย');
   assert.equal(y.loop_guide.asked, 'options');
   assert.equal(y.loop_guide.fields.needs, `${wish} (ต้องการความชัดเจน)`);
-  // Not knowing is helped with a tentative guess, not another abstract question.
+  // Not knowing the wish gets easier wording first, never a guess before the groundwork.
   const c2 = chat(guide);
   c2.messages.push({ role: 'user', content: feeling });
-  assert.equal(c2.say('ไม่รู้ว่าต้องการอะไร', guess('ความชัดเจน', feeling)).loop_guide.needCheck.status, 'proposed');
+  const unsure = c2.say('ไม่รู้ว่าต้องการอะไร', guess('ความชัดเจน', feeling));
+  assert.equal(unsure.loop_guide.needCheck, undefined);
+  assert.equal(unsure.loop_guide.asked, 'needs');
+}
+
+// Unknown gets possibilities once, then moves on; skipping works.
+{
+  const c = chat();
+  c.say(event, { loopTrace: { trigger: { quote: event } } });
+  c.say('น้อยใจ', { loopTrace: { emotion_or_body: { quote: 'น้อยใจ' } } });
+  c.say(LOOP_CHAT_NEED);
+  assert.equal(c.say('อยากให้บอกกันตรงๆ').loop_guide.needAsk, 'why');
+  const help = c.say('ไม่รู้');
+  assert.equal(help.loop_guide.needAsk, 'why');
+  assert.match(help.assistant_message, /อาจแปลว่า/);
+  const moved = c.say('ไม่รู้เลย');
+  assert.equal(moved.loop_guide.needAsk, 'unmet');
+  assert.equal(moved.loop_guide.needClues.why, undefined);
+  assert.equal(c.say('คงคิดมากทั้งคืน').loop_guide.needAsk, 'fear');
+  const after = c.say(LOOP_CHAT_SKIP, guess('ความชัดเจน', 'อยากให้บอกกันตรงๆ'));
+  assert.equal(after.loop_guide.needCheck.status, 'proposed');
+}
+// Nothing already told is asked again.
+{
+  const c = chat();
+  c.say('แฟนไม่ตอบแชต น้อยใจ กลัวว่าจะโดนทิ้ง', { loopTrace: { trigger: { quote: 'แฟนไม่ตอบแชต' }, emotion_or_body: { quote: 'น้อยใจ' }, needs: { quote: 'x' } } });
+  c.say('อยากให้เขาตอบเพราะจะได้สบายใจ', { loopTrace: { needs: { quote: 'อยากให้เขาตอบ' } }, needClues: { why: { quote: 'จะได้สบายใจ' } } });
+  const first = c.say(LOOP_CHAT_NEED);
+  assert.equal(first.loop_guide.needAsk, 'unmet', 'wish and reason were told');
+  assert.equal(c.say('คงเสียใจ', guess('ความมั่นคงในความสัมพันธ์', 'กลัวว่าจะโดนทิ้ง')).loop_guide.needCheck.status, 'proposed', 'fear was told');
+}
+// Nobody else involved: ask about the situation, not "the other person".
+{
+  const c = chat();
+  c.say('สอบไม่ผ่านอีกแล้ว ผิดหวังในตัวเอง', { loopTrace: { trigger: { quote: 'สอบไม่ผ่านอีกแล้ว' }, emotion_or_body: { quote: 'ผิดหวังในตัวเอง' } } });
+  const wish = c.say(LOOP_CHAT_NEED);
+  const why = c.say('อยากให้สิ่งที่ทำมามันออกผลบ้าง', { loopSummary: 'ลงแรงไปแล้วก็อยากเห็นผลบ้างนะ' });
+  const unmet = c.say('จะได้รู้ว่าที่พยายามมาไม่เสียเปล่า');
+  c.say('คงท้อ ไม่อยากเริ่มใหม่');
+  c.say('กลัวว่าตัวเองไม่เก่งพอ', guess('การเห็นค่าความพยายามของตัวเอง', 'ที่พยายามมาไม่เสียเปล่า'));
+  for (const t of [wish, why, unmet]) assert.doesNotMatch(t.assistant_message, /อีกฝ่าย|เขา/);
+  assert.match(unmet.assistant_message, /ถ้ามันไม่เป็นแบบนั้น/);
+  if (process.env.SHOW) console.log(c.log.join('\n\n'), '\n=====');
+}
+{ // Nothing known: no guess, no trap.
+  const c = chat();
+  c.say(event, { loopTrace: { trigger: { quote: event } } });
+  c.say(LOOP_CHAT_NEED);
+  let turn;
+  for (let i = 0; i < 10; i++) { turn = c.say('ไม่รู้', guess('ความชัดเจน', event)); assert.notEqual(turn.loop_guide.needCheck?.status, 'proposed'); if (turn.loop_guide.mode === 'review') break; }
+  assert.equal(turn.loop_guide.mode, 'review');
+  assert.equal(turn.loop_guide.needCheck.status, 'open');
+}
+
+// Insisting that the other person must comply: feeling first, then can / cannot control, then things to try.
+{
+  const { say, log } = toProposal();
+  const yes = say(NEED_YES);
+  assert.deepEqual(yes.quick_replies.slice(0, 2), [LOOP_CHAT_TALK, LOOP_CHAT_SELF_CARE]);
+  const split = say('แต่ยังไงเขาก็ต้องตอบให้ได้', { loopSummary: 'รอมาขนาดนี้ อยากได้คำตอบมากเลยนะ' });
+  assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*คุมไม่ได้[\s\S]*คุมได้/);
+  assert.deepEqual(split.quick_replies, [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE]);
+  for (const chip of split.quick_replies) {
+    const t = applyLoopChat(prepareLoopChat([{ role: 'user', content: event }, { role: 'user', content: chip }], split.loop_guide), {}, base);
+    assert.match(t.assistant_message, /1\. [\s\S]*2\. /, chip);
+  }
+  const talk = say(LOOP_CHAT_TALK);
+  assert.match(talk.assistant_message, /ได้หรือไม่ได้/);
+  assert.doesNotMatch(say('แต่เขาต้องตอบสิ').assistant_message, /คุมไม่ได้/, 'the split is not repeated');
+  if (process.env.SHOW) console.log(log.join('\n\n'), '\n=====');
+}
+for (const [reply, status] of [['ใช่ แต่เขาต้องตอบเราสิ', 'confirmed'], ['ไม่รู้แหละ ยังไงก็ต้องให้เขาตอบให้ได้', 'open']]) {
+  const turn = toProposal().say(reply);
+  assert.equal(turn.loop_guide.needCheck.status, status, reply);
+  assert.match(turn.assistant_message, /คุมไม่ได้/, reply);
+}
+for (const [text, expected] of [
+  ['ทำไมเขาถึงไม่ยอมตอบ', true], ['เขาต้องขอโทษเรา', true], ['เราต้องทำงานพรุ่งนี้', false], ['เขาไม่ต้องตอบก็ได้', false], ['อยากให้เขาตอบ', false], ['แม่บอกว่าต้องทำให้ได้', false],
+]) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, expected, text);
+{ // Never sent to open up to someone who hurts them.
+  const c = chat({ mode: 'review', fields: { trigger: 'x', needs: 'อยากให้เขาฟัง' }, skipped: [], asked: null, nextOfferAt: 2, needCheck: { status: 'confirmed', need: 'การถูกรับฟัง', tried: [] } });
+  c.messages.push({ role: 'user', content: 'แฟนตีเราเมื่อคืน' }, { role: 'assistant', content: 'ตอนนี้ปลอดภัยไหม' });
+  const turn = c.say('เขาต้องขอโทษเรา');
+  assert.doesNotMatch(turn.assistant_message, /คุมได้/);
+  assert.ok(!turn.quick_replies.includes(LOOP_CHAT_TALK));
 }
 
 // Unsupported guesses never reach the user.
@@ -114,7 +212,9 @@ for (const [need, because] of [
   const c = chat();
   c.say(event, { loopTrace: { trigger: { quote: event } } });
   c.say(feeling, { loopTrace: { emotion_or_body: { quote: feeling } } });
-  assert.equal(c.say(LOOP_CHAT_NEED, guess(need, because)).loop_guide.needCheck, undefined, need);
+  c.say(LOOP_CHAT_NEED);
+  for (const answer of ['อยากให้เขาอยู่ด้วย', 'จะได้อุ่นใจ', 'คงเหงา']) c.say(answer);
+  assert.notEqual(c.say('กลัวโดนทิ้ง', guess(need, because)).loop_guide.needCheck?.status, 'proposed', need);
 }
 
 // People who only want to talk, or who described harm, are not interpreted.
@@ -127,6 +227,8 @@ for (const [need, because] of [
   harmed.messages.push({ role: 'user', content: 'แฟนตีเราเมื่อคืน' }, { role: 'assistant', content: 'ตอนนี้ปลอดภัยไหม' });
   harmed.say('กลัวมาก', { loopTrace: { emotion_or_body: { quote: 'กลัวมาก' }, trigger: { quote: 'แฟนตีเราเมื่อคืน' } } });
   assert.equal(harmed.say(LOOP_CHAT_NEED, guess('ความใกล้ชิด', 'กลัวมาก')).loop_guide.needCheck, undefined);
+  assert.equal(prepareLoopChat(harmed.messages).state.needAsk, null);
+  assert.doesNotMatch(harmed.log.join(), /อีกฝ่ายทำยังไง|เพราะอะไรเหรอ/);
   assert.match(loopChatInstruction(prepareLoopChat(harmed.messages)), /Need guesses allowed: false/);
 }
 // Someone else's need is not a request to find the user's own.

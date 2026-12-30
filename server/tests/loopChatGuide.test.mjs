@@ -68,6 +68,12 @@ turn=applyLoopChat(prepareLoopChat(messages,turn.loop_guide),{},base);
 assert.equal(turn.loop_guide.asked,'automatic_story');
 const answers={automatic_story:'คิดว่าฉันไม่เก่ง',facts:'เอกสารมีจุดแก้สองแห่ง',needs:'อยากได้คำแนะนำที่ชัดเจน',options:'ถามหัวหน้าหรือเปิดคู่มือ',micro_action:'จะถามรายละเอียดพรุ่งนี้',reflection:'การแก้งานไม่ใช่การตัดสินคุณค่าตัวเอง'};
 for(const [key,quote] of Object.entries(answers)){
+  if(key==='options') for(const [clue,reply] of [['why','จะได้รู้ว่าต้องแก้ตรงไหน'],['unmet','คงเครียดเหมือนเดิม'],['fear','กลัวโดนมองว่าไม่เก่ง']]){
+    assert.equal(turn.loop_guide.needAsk,clue);
+    messages.push(u(reply));
+    turn=applyLoopChat(prepareLoopChat(messages,turn.loop_guide),{},base);
+    assert.equal(turn.loop_guide.needClues[clue],reply);
+  }
   assert.equal(turn.loop_guide.asked,key);
   messages.push(u(quote));
   turn=applyLoopChat(prepareLoopChat(messages,turn.loop_guide),{loopTrace:{[key]:{quote}}},base);
@@ -129,7 +135,7 @@ assert.doesNotMatch(vagueHelp.assistant_message,/ถ้าคนในเรื�
 const discovered='อยากให้เขาอธิบายจุดที่ต้องแก้ให้ชัดเจน';
 const afterSupport=applyLoopChat(prepareLoopChat([u(discovered)],supported.loop_guide),{loopTrace:{needs:{quote:discovered}}},base);
 assert.equal(afterSupport.loop_guide.fields.needs,discovered);
-assert.equal(afterSupport.loop_guide.asked,'options');
+assert.equal(afterSupport.loop_guide.needAsk,'why');
 const pauseSupport=applyLoopChat(prepareLoopChat([u(LOOP_CHAT_VENT)],supported.loop_guide),{guideSupport:{needed:true,message:'ไม่ควรถามต่อ'}},base);
 assert.equal(pauseSupport.loop_guide.mode,'listening');
 assert.equal(pauseSupport.loop_guide.asked,null);

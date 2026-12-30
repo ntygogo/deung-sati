@@ -3,7 +3,7 @@ import { prepareLoopChat, applyLoopChat } from '../../src/shared/chat-protocol/l
 const u=content=>({role:'user',content});
 const base={assistant_message:'รับฟังอยู่',safety_state:'normal',mode:'HOLD',capacity:'medium',user_intent:'vent',readiness:'story'};
 const fields={trigger:'หัวหน้าขอแก้งาน',emotion_or_body:'อึดอัด',automatic_story:'คิดว่าฉันไม่เก่ง',facts:'เขาให้แก้ตัวเลขสองจุด',needs:'อยากพัก',options:'พักก่อนหรือแยกงานเป็นข้อ'};
-const guide={mode:'offered',fields,skipped:[],asked:null,nextOfferAt:2};
+const guide={mode:'offered',fields,skipped:[],asked:null,nextOfferAt:2,needCluesDone:['why','unmet','fear']};
 for(const text of ['ช่วยพาไปทีละนิดได้ไหม','ได้ แต่อย่าถามยากนะ','ช่วยหน่อย อยากเข้าใจ','เริ่มเย็นลงนิดนึงแล้ว ช่วยพาสำรวจต่อหน่อย','อยากสำรวจ แต่ไม่รู้จะตอบได้ไหม']){
   const r=applyLoopChat(prepareLoopChat([u(text)],guide),{},base);
   assert.equal(r.loop_guide.mode,'guided',text);
