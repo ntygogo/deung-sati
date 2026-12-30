@@ -209,6 +209,20 @@ for (const [text, expected] of [
   assert.ok(!turn.quick_replies.includes(LOOP_CHAT_TALK));
 }
 
+// The model must not name the need while the questions are still being asked (seen live with Gemini).
+for (const leak of ['สิ่งที่เธอต้องการจริงๆ คือการเห็นผลลัพธ์ที่คุ้มค่า', 'เธอเห็นแล้วว่าตอนนั้นจริงๆ แค่อยากให้ความเครียดเบาลง', 'ใจเลยต้องการพื้นที่ให้ความเครียดเบาลงจริงๆ']) {
+  const c = chat();
+  c.say('สอบไม่ผ่านอีกแล้ว ผิดหวังในตัวเอง', { loopTrace: { trigger: { quote: 'สอบไม่ผ่านอีกแล้ว' }, emotion_or_body: { quote: 'ผิดหวังในตัวเอง' } } });
+  const wish = c.say(LOOP_CHAT_NEED, { loopSummary: leak, guideQuestion: { field: 'needs', message: 'ลองเลือกจาก 2 ข้อนี้ อันไหนใกล้กว่ากัน:\n1. อยากได้ความผ่อนคลาย\n2. อยากเติมความสุข' } });
+  assert.doesNotMatch(wish.assistant_message, /ผ่อนคลาย/);
+  assert.equal(wish.loop_guide.asked, 'needs');
+  const why = c.say('อยากให้ที่อ่านมามันออกผลบ้าง', { loopSummary: leak });
+  assert.ok(!why.assistant_message.includes(leak));
+  assert.equal(why.loop_guide.needAsk, 'why');
+  assert.match(why.assistant_message, /เพราะอะไร/);
+  assert.match(c.say('จะได้หายเหนื่อย', { loopSummary: 'อ่านมาทั้งเดือนมันเหนื่อยนะครับ' }).assistant_message, /^อ่านมาทั้งเดือนมันเหนื่อยนะ\n/, 'a plain reflection stays');
+}
+
 // Unsupported guesses never reach the user.
 for (const [need, because] of [
   ['ความรัก', 'ประโยคที่ไม่เคยพูด'], ['การเยียวยาปมวัยเด็ก', feeling], ['ให้แฟนตอบไวขึ้น', feeling],
