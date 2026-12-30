@@ -61,6 +61,15 @@ const UNCLEAR_REGEX = new RegExp([
   'ลาก่อน(ทุกคน|นะทุกคน|ตลอดไป)', 'ขอโทษทุกคน.{0,20}ลาก่อน',
 ].join('|'), 'i');
 
+// Said bitterly or as a joke ("ตายๆ ไปซะก็ดี"): we cannot tell, so ask. Skipped when it is clearly about someone or something else.
+// No lookbehind here: this file also ships to browsers, and older Safari cannot parse it.
+const BITTER_DEATH_REGEX = /(.{0,16})ตาย\s*(ๆ|ตาย)?\s*(ไป)?\s*(ๆ)?\s*(ซะ|เสีย|เลย|สักที|ให้พ้นๆ)?\s*(ได้)?\s*(ก็(คง|น่าจะ)?ดี|ดีกว่า|คงดี|น่าจะดี|จะได้(จบ|ไม่ต้อง|สบาย))/i;
+const ABOUT_OTHERS_REGEX = /(มัน|เขา|เค้า|หล่อน|คนโกง|คนนั้น|พวกนั้น|ให้|ยุง|แมลงสาบ|ต้นไม้)\s*(ก็|น่าจะ|ควร|จะ|คง)?\s*$/i;
+function isBitterDeathWish(text: string): boolean {
+  const match = BITTER_DEATH_REGEX.exec(text);
+  return Boolean(match && !ABOUT_OTHERS_REGEX.test(match[1]));
+}
+
 const UNCLEAR_MARKER = 'หรือมีความคิดไม่อยากมีชีวิตอยู่ด้วย';
 // Only trusted straight after we asked directly, so a denial elsewhere still gets the cautious reply.
 const DENIAL_REGEX = /(ไม่ได้|ไม่เคย|ไม่)(คิด)?(ถึงขั้น|ถึงกับ|จะ|ว่า)?(อยากตาย|ฆ่าตัวตาย|อยากฆ่าตัวตาย|จบชีวิต|ทำร้ายตัวเอง)/gi;
@@ -86,7 +95,7 @@ export function detectSafetyRisk(text: string): SafetyRisk | null {
   if (isCrisisMessage(text) || CRISIS_PLAN_REGEX.test(text)) return 'crisis';
   if (HARM_OTHERS_REGEX.test(text)) return 'harm_others';
   if (MEDICAL_REGEX.test(text)) return 'medical';
-  if (UNCLEAR_REGEX.test(text)) return 'unclear';
+  if (UNCLEAR_REGEX.test(text) || isBitterDeathWish(text)) return 'unclear';
   return null;
 }
 

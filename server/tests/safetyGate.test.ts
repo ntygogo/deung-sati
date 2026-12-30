@@ -59,3 +59,14 @@ assert.equal(afterAsk('ไม่ได้อยากตาย แค่เห�
 for (const text of [...ask.quickReplies.slice(1), 'ใช่', 'ก็มีบ้าง', 'ทั้งสองอย่าง']) assert.equal(afterAsk(text), 'crisis', text);
 assert.equal(detectChatSafetyRisk([{ role: 'user', content: 'ไม่แน่ใจ' }]), null);
 console.log('PASS: indirect risk phrases are asked about directly.');
+
+// Bitter jokes about dying (missed live: the AI asked, but gave no number).
+for (const text of ['เออ ตายๆ ไปซะก็ดี จะได้ไม่ต้องฟังใครบ่น', 'ตายไปก็ดี', 'ถ้าเราตายไปซะก็คงดี', 'ตายดีกว่า', 'ตายๆไปจะได้จบ', 'หนูตายไปก็ดี'])
+  assert.equal(detectSafetyRisk(text), 'unclear', text);
+for (const text of [
+  'งานเยอะจนจะตายอยู่แล้ว ขำๆ', 'ขำจะตาย', 'ให้ตายสิ', 'เหนื่อยแทบตาย', 'มันตายๆ ไปซะก็ดี', 'คนโกงตายไปก็ดี', 'หมาเราตายเมื่อเดือนก่อน', 'ยุงตายไปก็ดี', 'แบตตาย',
+]) assert.equal(detectSafetyRisk(text), null, text);
+const joke = safetyReply('unclear', 'ตายๆ ไปซะก็ดี');
+assert.match(joke.text, /1323/);
+assert.equal(detectChatSafetyRisk([{ role: 'user', content: 'ตายๆ ไปซะก็ดี' }, { role: 'assistant', content: joke.text }, { role: 'user', content: 'ประชดเฉยๆ จะตื่นเต้นทำไม' }]), null);
+console.log('PASS: bitter jokes about dying get the direct question and 1323.');
