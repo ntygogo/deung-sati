@@ -381,7 +381,7 @@ assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needR
   const own = 'ไม่ใช่อะ มันเรื่องความเคารพมากกว่า';
   const t = toProposal().say(own, { loopTrace: { needs: { quote: own } } });
   assert.equal(t.loop_guide.fields.needs, 'เรื่องความเคารพมากกว่า'); assert.doesNotMatch(t.assistant_message, /ไม่ใช่อะ/);
-  for (const text of ['พ่อต้องยอมไปให้ได้ ไม่งั้นไม่ต้องคุยกัน', 'เขาต้องสารภาพมาให้หมดเดี๋ยวนี้']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, true, text);
+  for (const text of ['มันต้องซื้อมาคืน', 'เขาต้องเลือกสักที', 'พ่อต้องยอมไปให้ได้ ไม่งั้นไม่ต้องคุยกัน', 'เขาต้องสารภาพมาให้หมดเดี๋ยวนี้']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, true, text);
   for (const text of ['เขาต้องหยุดตีเรา', 'เขาต้องเลิกขู่เรา', 'เขาต้องไปทำงานต่างจังหวัด', 'แม่ต้องเลิกงานดึก', 'พ่อไม่ต้องไปก็ได้']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).insists, false, text);
 
   // "How would you feel if not" is not skipped because of a feeling told earlier.
@@ -402,7 +402,7 @@ assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needR
 }
 // Third round: new stories.
 {
-  for (const text of ['เออ จริง', 'มั้ง', 'ก็จริง']) assert.equal(toProposal().say(text).loop_guide.needCheck.status, 'confirmed', text);
+  for (const text of ['เออ จริง', 'มั้ง', 'ก็จริง', 'อื้ม ประมาณนั้น', 'แบบนั้นแหละ', 'เป๊ะ']) assert.equal(toProposal().say(text).loop_guide.needCheck.status, 'confirmed', text);
   for (const text of ['ไม่จริง', 'จริงๆ อยากให้เขาฟังมากกว่า']) assert.notEqual(toProposal().say(text).loop_guide.needCheck.need, undefined, text);
   assert.notEqual(toProposal().say('ไม่จริง').loop_guide.needCheck.status, 'confirmed');
   for (const text of ['เหงา', 'ว่างๆ โหวงๆ']) { const c = chat(); c.say(event); c.say(LOOP_CHAT_NEED); assert.equal(c.say(text).loop_guide.fields.emotion_or_body, text); }
