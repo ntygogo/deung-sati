@@ -178,6 +178,7 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
   assert.deepEqual(yes.quick_replies.slice(0, 2), [LOOP_CHAT_TALK, LOOP_CHAT_SELF_CARE]);
   const split = say('แต่ยังไงเขาก็ต้องตอบให้ได้', { loopSummary: 'รอมาขนาดนี้ อยากได้คำตอบมากเลยนะ' });
   assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*คุมไม่ได้[\s\S]*คุมได้/);
+  assert.match(split.assistant_message, /คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ/);
   assert.deepEqual(split.quick_replies, [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE]);
   for (const chip of split.quick_replies) {
     const t = applyLoopChat(prepareLoopChat([{ role: 'user', content: event }, { role: 'user', content: chip }], split.loop_guide), {}, base);
@@ -203,7 +204,7 @@ for (const [text, expected] of [
   const c = chat({ mode: 'review', fields: { trigger: 'x', needs: 'อยากให้เขาฟัง' }, skipped: [], asked: null, nextOfferAt: 2, needCheck: { status: 'confirmed', need: 'การถูกรับฟัง', tried: [] } });
   c.messages.push({ role: 'user', content: 'แฟนตีเราเมื่อคืน' }, { role: 'assistant', content: 'ตอนนี้ปลอดภัยไหม' });
   const turn = c.say('เขาต้องขอโทษเรา');
-  assert.doesNotMatch(turn.assistant_message, /คุมได้/);
+  assert.doesNotMatch(turn.assistant_message, /คุมได้|รับผิดชอบชีวิต/);
   assert.ok(!turn.quick_replies.includes(LOOP_CHAT_TALK));
 }
 

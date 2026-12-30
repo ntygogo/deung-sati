@@ -37,6 +37,7 @@ export const PrinciplesIntro: React.FC<{ onStart: () => void }> = ({ onStart }) 
             <li>เล่าตามจริง และยอมมองส่วนของตัวเอง</li>
             <li>ถ้ายังไม่พร้อม ก็บอกว่ายังไม่พร้อม</li>
           </ul>
+          <p className="principles-key"><strong>คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ</strong></p>
           <p>ถ้ายังไม่อยากมองความจริง เราอาจช่วยอะไรไม่ได้มาก เราไม่ใช่หมอหรือนักบำบัด และเปลี่ยนชีวิตแทนเธอไม่ได้ แต่ช่วยให้เธอเห็นตัวเองชัดขึ้นได้</p>
           <button type="button" className="btn-auth-submit" onClick={onStart}>พร้อมคุยกันตามจริง</button>
           <button type="button" className="btn-continue-guest" onClick={() => setNotReady(true)}>ยังไม่พร้อม</button>
