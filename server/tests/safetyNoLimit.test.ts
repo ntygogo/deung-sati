@@ -11,7 +11,8 @@ const { token, user } = await authService.register('Safety test', `safety${Date.
 
 async function send(content: string) {
   let status = 200; let body = '';
-  const res: any = { locals: {}, status(n: number) { status = n; return this; }, json(v: unknown) { body = JSON.stringify(v); return this; },
+  // No `locals`: Vercel responses do not have it (Express does).
+  const res: any = { status(n: number) { status = n; return this; }, json(v: unknown) { body = JSON.stringify(v); return this; },
     setHeader() {}, writeHead(n: number) { status = n; }, write(chunk: string) { body += chunk; }, end() {} };
   await handler({ method: 'POST', headers: { authorization: `Bearer ${token}` }, cookies: {}, body: { messages: [{ role: 'user', content }] } }, res);
   return { status, body };
