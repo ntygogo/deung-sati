@@ -177,7 +177,8 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
   const yes = say(NEED_YES);
   assert.deepEqual(yes.quick_replies.slice(0, 2), [LOOP_CHAT_TALK, LOOP_CHAT_SELF_CARE]);
   const split = say('แต่ยังไงเขาก็ต้องตอบให้ได้', { loopSummary: 'รอมาขนาดนี้ อยากได้คำตอบมากเลยนะ' });
-  assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*คุมไม่ได้[\s\S]*คุมได้/);
+  assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*บนโลกนี้มีทั้งสิ่งที่เราคุมได้ และสิ่งที่เราคุมไม่ได้[\s\S]*คุมไม่ได้คือคนอื่น[\s\S]*คุมได้คือตัวเราเอง เช่น[\s\S]*รับผิดชอบชีวิต[\s\S]*เริ่มจากอันไหน/);
+  assert.doesNotMatch(split.assistant_message, /คุม(?:ความ)?(?:อารมณ์|รู้สึก)/);
   assert.match(split.assistant_message, /คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ/);
   assert.deepEqual(split.quick_replies, [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE]);
   for (const chip of split.quick_replies) {

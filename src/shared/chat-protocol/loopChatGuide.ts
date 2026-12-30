@@ -701,7 +701,8 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
     state.controlSplitShown = true; state.needFocus = false; state.needAsk = null; state.asked = null; state.mode = 'review';
     message = [
       summary || 'เธออยากให้เขาทำแบบนั้นมากจริงๆ',
-      'แต่พูดตามจริง เธอบังคับให้เขาทำไม่ได้\n• คุมไม่ได้: เขาจะทำไหม ทำเมื่อไหร่ และเขาคิดอะไรอยู่\n• คุมได้: เธอจะบอกเขายังไง จะรอแค่ไหน และจะดูแลใจตัวเองยังไงระหว่างนี้',
+      // Principle first, then examples. Emotions are not listed as controllable: only what we do with them is.
+      'บนโลกนี้มีทั้งสิ่งที่เราคุมได้ และสิ่งที่เราคุมไม่ได้\n• สิ่งที่คุมไม่ได้คือคนอื่น เขาจะคิด รู้สึก หรือทำอะไร เป็นของเขา\n• สิ่งที่คุมได้คือตัวเราเอง เช่น จะพูดยังไง จะรอแค่ไหน จะทำอะไรต่อ',
       'คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ',
       'ในส่วนที่คุมได้ เธอจะเริ่มจากอันไหน?',
     ].join('\n\n');
