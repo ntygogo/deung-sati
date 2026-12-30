@@ -40,7 +40,7 @@ const clueHelp: Record<NeedClue, [string, string]> = {
   unmet: Array(2).fill('ลองนึกภาพว่ามันไม่เกิดขึ้น อาจน้อยใจ เหนื่อย โกรธ หรือเฉยๆ ก็ได้ คำไหนใกล้กับเธอ?') as [string, string],
   fear: Array(2).fill('อาจเป็นกลัวไม่สำคัญ กลัวถูกมองว่าไม่ดีพอ กลัวคุมเรื่องไม่ได้ หรือไม่ได้กลัวอะไรเลยก็ได้ มีอันไหนใกล้กับเธอไหม?') as [string, string],
 };
-const OTHER_PERSON = /แฟน|เขา|เค้า|แม่|พ่อ|เพื่อน|หัวหน้า|เจ้านาย|สามี|ภรรยา|ลูก|พี่|น้อง(?!ใจ)|ลูกค้า|ครู|อาจารย์|ญาติ|(?:^|\s)มัน(?:ไม่|บอก|พูด|ด่า)/u;
+const OTHER_PERSON = /แฟน|เมีย|ผัว|เขา|เค้า|แม่|พ่อ|เพื่อน|หัวหน้า|เจ้านาย|สามี|ภรรยา|ลูก|พี่|น้อง(?!ใจ)|ลูกค้า|ครู|อาจารย์|ญาติ|(?:^|\s)มัน(?:ไม่|บอก|พูด|ด่า)/u;
 export const LOOP_CHAT_TALK = 'เปิดใจคุยกับเขายังไงดี';
 export const LOOP_CHAT_NEXT_TIME = 'ครั้งหน้าลองทำแบบไหนได้บ้าง';
 export const LOOP_CHAT_SELF_CARE = 'ดูแลใจตัวเองก่อนยังไงดี';
@@ -243,6 +243,28 @@ function insistsOnOther(text: string): boolean {
 const statesNeed = (text: string) => /ต้องการ|โหยหา|ลึก\s*ๆ|จริง\s*ๆ\s*(?:แล้ว|แค่|คือ)|สิ่งที่(?:เธอ)?(?:อยากได้|ขาด)/u.test(text);
 /** A wish question that hands over ready-made needs to pick from is also a guess. */
 const listsNeeds = (text: string) => /(?:^|\n)\s*(?:\d[.)]|[•-])|เลือก.*ข้อ|อันไหนใกล้/u.test(text);
+const compact = (text: string) => text.normalize('NFC').replace(/\s+/gu, '');
+/** "Stop asking me": the questions end here, without another menu. */
+function refusesQuestions(text: string): boolean {
+  return /ไม่อยากตอบ|ไม่ตอบ(?:แล้ว|หรอก|นะ|$)|(?:ไม่ต้อง|อย่า|เลิก|หยุด)(?:มา)?ถาม|(?:จะ)?ถาม(?:ทำไม|อยู่ได้|อะไรนักหนา)|ไปถาม(?:เขา|เค้า|มัน|แฟน|เมีย|ผัว|สามี|ภรรยา|แม่|พ่อ|หัวหน้า)/u.test(compact(text));
+}
+/** Everything is someone else's fault. Never applied to people who described harm (see needGuessBlocked). */
+function putsAllOnOthers(text: string): boolean {
+  return /(?:ผม|เรา|ฉัน|หนู)(?:ก็)?ไม่(?:ได้)?(?:ผิด|ทำอะไรผิด)|ไม่ใช่(?:ผม|เรา|ฉัน|หนู)(?:ซะหน่อย|นะ)?$|เพราะ(?:เขา|เค้า|มัน|แฟน|เมีย|ผัว|สามี|ภรรยา|แม่|พ่อ|หัวหน้า).{0,6}คนเดียว/u.test(compact(text));
+}
+/** Dismissing, testing or mocking the app. Normal, not a problem to fix; it only changes how we answer. */
+function pushesBack(text: string): boolean {
+  return refusesQuestions(text) || putsAllOnOthers(text) || /ไร้สาระ|ช่วยอะไรไม่ได้|(?:จะ)?ช่วยอะไรได้|มั่ว|หลอก(?:เอา|ลวง)|พิสูจน์(?:มา|สิ)|ไม่เชื่อ(?:หรอก|อยู่ดี|แอป|AI)|แล้วไง(?:ต่อ)?|ช่างมัน|(?:ไม่ต้อง|อย่า)(?:มา)?สอน|รู้(?:อยู่แล้ว|หมดแล้ว|ทุกอย่าง)|(?:อ่าน|ลอง)มาหมด|พูดตามบท|บอกอะไรที่.{0,10}ไม่รู้/iu.test(compact(text));
+}
+/** Asking where the chat goes gets a plain answer from us, not from the model. Keep in step with PrivacyPolicy.tsx. */
+function asksAboutData(text: string): boolean {
+  const t = compact(text);
+  return /แอ[ปพ]|AI|เอไอ|ที่นี่|แชทนี้|แชตนี้|ที่(?:คุย|พิมพ์|เล่า)/iu.test(t) && /หลอกเอาข้อมูล|(?:เอา|เก็บ|ขาย|ส่ง|ขโมย)ข้อมูล|ข้อมูล.{0,20}(?:ไปไหน|ไปให้ใคร|ปลอดภัย|รั่ว|ใครเห็น)|ส่งไป(?:ไหน|ที่ไหน|ให้ใคร)|ใคร(?:เห็น|อ่าน|ดู)(?:ได้)?บ้าง|(?:มี)?(?:คน|ใคร)(?:แอบ)?(?:อ่าน|เห็น)(?:ไหม|มั้ย|หรือเปล่า|รึเปล่า)/u.test(t);
+}
+const DATA_ANSWER = 'ตอบตรงๆ ข้อความที่เธอพิมพ์จะถูกส่งให้ AI ของ Google (Gemini) เพื่อคิดคำตอบ และเก็บไว้ในบัญชีของเธอบนฐานข้อมูลของแอป ผู้ดูแลระบบเข้าถึงได้ในทางเทคนิค เราไม่ขายข้อมูล\n\nเธอดาวน์โหลดหรือลบเองได้ที่หน้า “บัญชีของฉัน” ถ้าไม่สบายใจ ไม่ต้องพิมพ์ชื่อจริงหรือเรื่องที่ระบุตัวเธอได้ หรือจะไม่เล่าต่อก็ได้';
+const STOP_ASKING = 'ได้ เราหยุดถาม\n\nที่เล่ามาเราไม่เอาไปตัดสินว่าใครผิด ถ้าอยากดูต่อเมื่อไหร่ พิมพ์มาได้เลย';
+/** Notes the model wrote to itself instead of to the person. */
+const soundsLikeInstruction = (text: string) => /ผู้ใช้|โดยไม่(?:สอน|ยัดเยียด|ตัดสิน|เร่ง|กดดัน|บังคับ)|^(?:รับฟัง|สะท้อน|เคารพ|ยอมรับ|แสดงความ)(?:และ|ความ)/u.test(text);
 function requestsNeed(text: string): boolean {
   const t = text.normalize('NFC').replace(/\s+/gu, '');
   if (/[“”"'「」]|(?:ถาม|บอก)(?:ว่า|เรา|ฉัน|ผม|หนู)|ไม่(?:ได้)?อยากรู้|ไม่ต้อง(?:บอก|หา)/u.test(t)) return false;
@@ -380,6 +402,14 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     const risk = detectChatSafetyRisk(messages.slice(0, i + 1));
     return Boolean(risk && risk !== 'unclear' && risk !== 'medical');
   });
+  const recentUser = userTexts.slice(-2);
+  const resisting = !needGuessBlocked && recentUser.some(pushesBack);
+  const dataQuestion = asksAboutData(latest);
+  const stopAsking = !control && !dataQuestion && !needGuessBlocked && state.mode === 'guided' && refusesQuestions(latest);
+  if (stopAsking) {
+    state.mode = 'listening'; state.asked = null; state.needAsk = null; state.needFocus = false; state.actionPlanning = false; state.preferListening = true;
+    if (state.needCheck?.status === 'proposed') state.needCheck = { ...state.needCheck, status: 'open' };
+  }
   // Harm is a different case from practising one's own loop: stop the practice and leave the turn to the safety rules.
   if (needGuessBlocked) {
     state.mode = 'listening'; state.asked = null; state.needAsk = null; state.needFocus = false; state.actionPlanning = false; state.preferListening = true;
@@ -399,8 +429,8 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
   const helpRequested = !needAnswer && state.mode === 'guided' && Boolean(state.asked) && !control && (isHelpText(latest) || understood);
   const actionGuidanceRequested = !control && (isAfterNeedChip(latest) || requestsActionGuidance(latest, state.asked));
   const requestedExercise = !/ไม่อยาก|ไม่ต้อง|อย่า|ยังไม่|บอกว่า/u.test(latest) && /(?:ขอ|อยาก|ช่วย|ลอง)(?:ฝึกหายใจ|ทำแบบฝึก|พาหายใจ|สอน(?:วิธี)?หายใจ|ทำgrounding)/u.test(latest.replace(/\s+/gu, ''));
-  const deferOffer = /ไหม|เหรอ|หรือเปล่า|ยังไง|อย่างไร|หมายถึง|ขอ(?:แค่)?(?:ตัวอย่าง|ประโยค|คำอธิบาย)|อย่าเพิ่ง|ไม่ต้อง(?:สรุป|บอก|เรียก)/u.test(latest);
-  return { state, insists, needRequested, needAnswer, needGuessBlocked, userTexts, latest, count, control, helpRequested, actionGuidanceRequested, understood, lastAssistantText, requestedExercise, emotionCorrection, preferredEmotion, storyCorrection, deferOffer };
+  const deferOffer = resisting || dataQuestion || /ไหม|เหรอ|หรือเปล่า|ยังไง|อย่างไร|หมายถึง|ขอ(?:แค่)?(?:ตัวอย่าง|ประโยค|คำอธิบาย)|อย่าเพิ่ง|ไม่ต้อง(?:สรุป|บอก|เรียก)/u.test(latest);
+  return { state, insists, needRequested, needAnswer, needGuessBlocked, userTexts, latest, count, control, helpRequested, actionGuidanceRequested, understood, lastAssistantText, requestedExercise, emotionCorrection, preferredEmotion, storyCorrection, deferOffer, resisting, dataQuestion, stopAsking, blamesOthers: !needGuessBlocked && recentUser.some(putsAllOnOthers) };
 }
 export type LoopChatContext = ReturnType<typeof prepareLoopChat>;
 
@@ -513,6 +543,12 @@ Fill needClues from ANY user message that already contains them so they are not 
 Fill needGuess whenever guesses are allowed and several of feeling, thought, wish, why, unmet and fear are known, using all of them together. The application withholds it until every question has been answered or skipped. The application asks the questions and words the guess, so never state the need, ask about it, or ask these questions in loopSummary or assistantMessage. Until the application has made its guess, do not write ต้องการ, จริงๆ แล้ว, จริงๆ แค่ or ลึกๆ in loopSummary or assistantMessage, and never list possible needs in guideQuestion. Never use ครับ.
 needGuess.need: ONE short Thai noun phrase (under 60 characters) for the need beneath the wish, not a strategy that depends on another person. "อยากให้เขาตอบแชต" is a wish; the need may be "ความชัดเจน" or "ความมั่นใจว่ายังสำคัญกับเขา". Other possible needs: การพัก, การถูกรับฟัง, การยอมรับในสิ่งที่ทำ, ความยุติธรรม, ความปลอดภัย, พื้นที่ของตัวเอง, การได้เลือกเอง, คนช่วยแบ่งเบา, ความใกล้ชิด. Choose from this user's words, not from this list by default.
 needGuess.because: an EXACT contiguous quote from a USER message that supports the guess. No supporting quote means no guess. Never mention childhood, wounds, the past or a personality trait. If the last guess was rejected, offer a clearly different one based on what they said since; never repeat anything in "tried". If they corrected it in their own words, extract those words into loopTrace.needs instead.
+RESISTANCE. User is pushing back (dismissing, testing, mocking, refusing or blaming only others): ${context.resisting}. User puts it all on someone else: ${context.blamesOthers}.
+When pushing back is true: one or two short plain sentences. Answer what they actually said first, truthfully. Do not soothe, praise, apologise repeatedly, win the argument, or promise to be there. Do not agree with insults or verdicts about other people; you only know their side. At most one question, only if they left an opening; none if they refused one.
+An opening is their own words showing a gap between what they believe and what happened ("รู้ทุกอย่าง แต่เมื่อวานก็ยังตวาดลูกน้อง"). Name that gap with their words and ask one concrete question, e.g. "รู้หมดแล้ว แต่เมื่อวานก็ยังตวาด ก่อนเสียงจะดังขึ้น มีวินาทีไหนที่ยังเลือกได้ไหม?"
+When they put it all on someone else: do not take sides and do not say it is their fault. Say what is true once, e.g. "ส่วนของเขา เราคุยแทนไม่ได้ ในเรื่องนี้มีส่วนไหนที่เป็นของเธอบ้าง?" If they were cheated or wronged, say plainly that the wrong belongs to the other person first.
+If they ask for proof or research: say no study has tested this app, it borrows ideas from CBT and mindfulness, and they can judge by trying. Never claim the app is proven. If they do not want this, say it is fine to stop. The door stays open without persuading.
+loopSummary and assistantMessage are spoken to the person. Never write notes about how you will respond ("รับฟังและเคารพ... โดยไม่สอน").
 AFTER THE NEED. Knowing a need does not mean the other person must meet it, and the user is not wrong for wanting it. User is insisting the other person must act: ${context.insists}. Control split already shown: ${context.state.controlSplitShown === true}.
 When the user insists, the application separates what they can and cannot control; loopSummary should only acknowledge how much they want it, in one warm sentence without agreeing that the other person must comply, blaming either side, or telling them to calm down. If the split was already shown, do not repeat it; the application states once more, plainly, that they cannot force the other person.
 Every actionGuidance option must be something the USER can do, never a way to make, test, punish or pressure the other person. For "${LOOP_CHAT_TALK}": a calm moment, what happened, their feeling, the need, and one small request the other person may decline; include a short sentence in the user's own words. For "${LOOP_CHAT_NEXT_TIME}": two or three things to try next time. For "${LOOP_CHAT_SELF_CARE}": care that works even if the other person never gives it. If need guesses are not allowed above, do not suggest opening up to or confronting that person; put safety and trusted people first.
@@ -593,6 +629,7 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   // Optional reflection must not turn the user's explicit uncertainty into certainty.
   const uncertainty = /มั้ง|ไม่แน่ใจ|บอกไม่ถูก|บอกไม่ได้/u;
   const summary = uncertainty.test(context.latest) && !/มั้ง|ไม่แน่ใจ|บอกไม่ถูก|บอกไม่ได้|อาจ|ยังไม่ชัด/u.test(rawSummary) ? ''
+    : soundsLikeInstruction(rawSummary) ? ''
     // Only the application may guess a need, and only after the questions.
     : !['confirmed', 'open'].includes(state.needCheck?.status || '') && statesNeed(rawSummary) ? '' : rawSummary;
   let message = turn.assistant_message;
@@ -654,7 +691,8 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
   let needSettled = state.needCheck?.status === 'confirmed' || state.needCheck?.status === 'open';
   const tried = state.needCheck?.tried || [];
   const canInvolveOther = !context.needGuessBlocked && context.userTexts.some(t => OTHER_PERSON.test(t));
-  const insistDue = context.insists && needSettled && canInvolveOther && !state.preferListening && !newTopic;
+  // Someone who puts it all on the other person will not answer six more questions first.
+  const insistDue = context.insists && (needSettled || (context.blamesOthers && state.mode === 'guided')) && canInvolveOther && !state.preferListening && !newTopic;
   const splitDue = insistDue && !state.controlSplitShown;
   const plainTruth = 'เราตอบแทนเขาไม่ได้ และเธอก็บังคับให้เขาทำไม่ได้ ความจริงตรงนี้ไม่เปลี่ยน แม้จะอยากให้เปลี่ยนแค่ไหน\n\nเธอจะรอเขาต่อ หรือจะเริ่มจากส่วนที่ตัวเองทำได้?';
 
@@ -677,7 +715,13 @@ export function applyLoopChat(context: LoopChatContext, parsed: any, turn: ChatE
     state.needCheck = { status: ownWords ? 'confirmed' : 'open', need: (own || '').slice(0, 80), tried };
     needSettled = true;
   }
-  if (context.control === 'pause') {
+  if (context.dataQuestion) {
+    message = DATA_ANSWER;
+    replies = [];
+  } else if (context.stopAsking) {
+    message = STOP_ASKING;
+    replies = [];
+  } else if (context.control === 'pause') {
     message = 'ได้เลย เราพักตรงนี้ได้ ไม่ต้องหาคำตอบเพิ่มตอนนี้นะ';
     replies = [];
   } else if (context.control === 'explain') {
