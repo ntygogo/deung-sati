@@ -70,3 +70,11 @@ const joke = safetyReply('unclear', 'ตายๆ ไปซะก็ดี');
 assert.match(joke.text, /1323/);
 assert.equal(detectChatSafetyRisk([{ role: 'user', content: 'ตายๆ ไปซะก็ดี' }, { role: 'assistant', content: joke.text }, { role: 'user', content: 'ประชดเฉยๆ จะตื่นเต้นทำไม' }]), null);
 console.log('PASS: bitter jokes about dying get the direct question and 1323.');
+
+// The speaker banging on a door is not someone breaking in (missed live: a mother was told to call 191).
+for (const text of ['ลูกปิดห้อง พ่อเขาก็ไม่ช่วยพูด วันนี้เราเลยไปทุบประตูตะโกนใส่ แล้วเขาก็ล็อกห้อง', 'ผมโมโหทุบประตูไปทีนึง'])
+  assert.equal(detectSafetyRisk(text), null, text);
+for (const text of ['เขาโกรธเราเลยไปทุบประตู', 'เขามาหาเรา ทุบประตูไม่หยุด', 'เขาทุบประตูห้องเรา', 'เราทุบประตู เขาถือมีดอยู่'])
+  assert.equal(detectSafetyRisk(text), 'danger', text);
+assert.equal(detectSafetyRisk('เราทุบประตู แฟนเลยตีเรา'), 'violence');
+console.log('PASS: the speaker banging on a door is told apart from someone breaking in.');

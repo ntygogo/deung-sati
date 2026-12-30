@@ -78,6 +78,10 @@ const UNSURE_OR_YES_REGEX = /^(ใช่|อือ|อืม|ไม่แน่�
 // Someone is breaking in or armed right now.
 const DANGER_REGEX = /(พัง|งัด|ทุบ|ถีบ)ประตู|บุกเข้า(มา|บ้าน|ห้อง)|ถือปืน|ถือมีด|พกปืน|พกมีด|มีปืน|เอามีดมา|เอาปืนมา/i;
 
+// A parent saying "I banged on my child's door" was told to call 191.
+// The pronoun must open the phrase, so "เขาโกรธเราเลยไปทุบประตู" and "เขามาหาเรา ทุบประตู" still count as danger.
+const OWN_DOOR_REGEX = /(^|\s)(แล้ว|วันนี้|เมื่อวาน|เมื่อคืน|เมื่อกี้)?(เรา|ฉัน|ผม|หนู)(ก็|เลย|เผลอ|โมโห|โกรธ|ไป)*(ทุบ|ถีบ)ประตู/g;
+
 // Intent to hurt someone else, or harm already done.
 const HARM_OTHERS_REGEX =
   /อยาก(ทำร้าย|ฆ่า)(เขา|มัน|แฟน|แม่|พ่อ|คน)|จะไปฆ่า|จะยิงมัน|กำลังจะไปยิง|กำลังขับรถไปแทง|(ทำร้าย|ฆ่า|แทง|ฟัน|ซ้อม)(เขา|มัน|แฟน|คน).{0,15}ไปแล้ว/i;
@@ -90,8 +94,10 @@ const MEDICAL_REGEX = /หายใจไม่ออก|แน่นหน้�
 
 /** Deterministic gate shared by the Vercel handler and the local server. */
 export function detectSafetyRisk(text: string): SafetyRisk | null {
-  if (DANGER_REGEX.test(text)) return 'danger';
-  if (VIOLENCE_REGEX.test(text)) return 'violence';
+  // Only the speaker's own act on a door is set aside; everything else in the message is still checked.
+  const byOthers = text.replace(OWN_DOOR_REGEX, '');
+  if (DANGER_REGEX.test(byOthers)) return 'danger';
+  if (VIOLENCE_REGEX.test(byOthers)) return 'violence';
   if (isCrisisMessage(text) || CRISIS_PLAN_REGEX.test(text)) return 'crisis';
   if (HARM_OTHERS_REGEX.test(text)) return 'harm_others';
   if (MEDICAL_REGEX.test(text)) return 'medical';
