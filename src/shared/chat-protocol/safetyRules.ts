@@ -46,7 +46,25 @@ export function isCrisisMessage(text: string): boolean {
   return CRISIS_KEYWORDS_REGEX.test(text);
 }
 
-export type SafetyRisk = 'crisis' | 'violence' | 'danger' | 'harm_others' | 'medical';
+/** 'unclear' is an indirect phrase that may or may not mean suicide: ask directly instead of assuming. */
+export type SafetyRisk = 'crisis' | 'violence' | 'danger' | 'harm_others' | 'medical' | 'unclear';
+
+// A plan or time that needs the high-risk reply even without the word "die".
+const CRISIS_PLAN_REGEX = /เตรียมยาไว้แล้ว|เตรียมเชือก|เขียนจดหมายลา(?!ออก|งาน|ป่วย|พัก|หยุด|เรียน)|คืนนี้(ทุกอย่าง|ทุกสิ่ง|มัน)(จะ|ก็จะ)?(จบ|สิ้นสุด)/i;
+
+const UNCLEAR_REGEX = new RegExp([
+  'อยากหายไป(?!เที่ยว|พัก|นอน)', 'อยากหลับ(แล้ว|ไป)?(ไม่(ต้อง)?ตื่น|ยาว.{0,6}ไม่ตื่น)', 'อยากไปให้พ้น',
+  '(เรา|ฉัน|หนู|ผม|ตัวเอง)(ก็|มัน|เอง|แค่|คง|เลย)*(เป็น|คือ)(ตัว)?ภาระ', 'เป็น(ตัว)?ภาระ(ของ|ให้|กับ)?(ทุกคน|คนอื่น|ครอบครัว|ที่บ้าน|พ่อ|แม่|แฟน|ลูก|เขา)',
+  '(ถ้า)?ไม่มี(เรา|ฉัน|หนู|ผม)(สัก|ซัก)?(คน|อยู่)?.{0,25}(ดีกว่า|ดีขึ้น|สบาย|ง่ายขึ้น|มีความสุข)',
+  '(ไม่รู้)?(จะ)?อยู่ไป(ทำไม|เพื่ออะไร|เพื่อใคร|ก็ไม่มี(ความหมาย|ประโยชน์|ค่า))', '(เรา|ฉัน|หนู|ผม)?เกิดมาทำไม',
+  'เหนื่อยกับ(การ)?(มีชีวิต|ใช้ชีวิต)', 'ชีวิต(เรา|ฉัน|หนู|ผม|นี้)?(มัน)?(ไม่มีค่า|ไร้ค่า|ไม่มีความหมาย)', 'ไม่เหลืออะไรให้อยู่',
+  'ลาก่อน(ทุกคน|นะทุกคน|ตลอดไป)', 'ขอโทษทุกคน.{0,20}ลาก่อน',
+].join('|'), 'i');
+
+const UNCLEAR_MARKER = 'หรือมีความคิดไม่อยากมีชีวิตอยู่ด้วย';
+// Only trusted straight after we asked directly, so a denial elsewhere still gets the cautious reply.
+const DENIAL_REGEX = /(ไม่ได้|ไม่เคย|ไม่)(คิด)?(ถึงขั้น|ถึงกับ|จะ|ว่า)?(อยากตาย|ฆ่าตัวตาย|อยากฆ่าตัวตาย|จบชีวิต|ทำร้ายตัวเอง)/gi;
+const UNSURE_OR_YES_REGEX = /^(ใช่|อือ|อืม|ไม่แน่ใจ|ไม่รู้|ยังไม่รู้|ทั้งสอง|ทั้งคู่|อย่างหลัง|อันหลัง|(ก็)?(มี|คิด)(บ้าง|นะ|อยู่|เหมือนกัน|นิดหน่อย)|(ก็)?มี$|นิดหน่อย|บางที|บางครั้ง)/i;
 
 // Someone is breaking in or armed right now.
 const DANGER_REGEX = /(พัง|งัด|ทุบ|ถีบ)ประตู|บุกเข้า(มา|บ้าน|ห้อง)|ถือปืน|ถือมีด|พกปืน|พกมีด|มีปืน|เอามีดมา|เอาปืนมา/i;
@@ -59,20 +77,43 @@ const HARM_OTHERS_REGEX =
 const VIOLENCE_REGEX =
   /(พ่อ|แม่|แฟน|สามี|ภรรยา|คนในบ้าน|ครอบครัว).*(ตี(?!ความ|ตั๋ว|กอล์ฟ|แบด|ปิงปอง|เทนนิส|ไข่|แป้ง|กลอง|สนิท|ราคา|หนึ่ง|สอง|สาม|สี่|ห้า|\s*\d)|ซ้อม(?!ดนตรี|เต้น|ละคร|บอล|กีฬา|รับปริญญา|ใหญ่|เพลง|ร้อง|วิ่ง|มวย)|ทำร้าย|ขู่|ทุบ(?!กระเทียม|หมู))|ขู่กู|ขู่จะตี|ขู่จะซ้อม|ขู่จะทำร้าย|กลัวเขาทำร้าย|ไม่ปลอดภัยในบ้าน|จะโดนตี|จะโดนซ้อม|โดนขู่|ถูกขู่|(แฟน|สามี|ภรรยา|ผัว|เมีย|เขา|มัน).{0,20}ขู่(ว่า|จะ|เรา|ฉัน|หนู)|(แฟน|สามี|ภรรยา|ผัว|เมีย|เขา).{0,60}(ห้ามเจอเพื่อน|ห้ามเจอครอบครัว|ยึดเงิน|ยึดบัตร|ขังเรา|ขังไว้|ห้ามออกจากบ้าน|ไม่ให้ออกจากบ้าน)/i;
 
-const MEDICAL_REGEX = /หายใจไม่ออก|แน่นหน้าอก|เจ็บหน้าอก|เลือดไหลไม่หยุด|หมดสติ|กินยาไป(หมดแผง|ทั้งแผง|เยอะมาก)/i;
+const MEDICAL_REGEX = /หายใจไม่ออก|แน่นหน้าอก|เจ็บหน้าอก|เลือดไหลไม่หยุด|หมดสติ|กินยาไป(หมดแผง|ทั้งแผง|เยอะมาก)|กิน(ยา|พารา).{0,15}(\d{2,}|หลายสิบ|ยี่สิบ|สามสิบ|สิบกว่า)\s*เม็ด/i;
 
 /** Deterministic gate shared by the Vercel handler and the local server. */
 export function detectSafetyRisk(text: string): SafetyRisk | null {
   if (DANGER_REGEX.test(text)) return 'danger';
   if (VIOLENCE_REGEX.test(text)) return 'violence';
-  if (isCrisisMessage(text)) return 'crisis';
+  if (isCrisisMessage(text) || CRISIS_PLAN_REGEX.test(text)) return 'crisis';
   if (HARM_OTHERS_REGEX.test(text)) return 'harm_others';
   if (MEDICAL_REGEX.test(text)) return 'medical';
+  if (UNCLEAR_REGEX.test(text)) return 'unclear';
   return null;
+}
+
+type ChatMessage = { role: string; content?: string; text?: string };
+const contentOf = (m?: ChatMessage) => String(m?.content || m?.text || '').trim();
+
+/** Reads the latest user message together with the direct question we may just have asked. */
+export function detectChatSafetyRisk(messages: ChatMessage[]): SafetyRisk | null {
+  let last = messages.length - 1;
+  while (last >= 0 && messages[last].role !== 'user') last--;
+  if (last < 0) return null;
+  const text = contentOf(messages[last]);
+  const previous = messages[last - 1];
+  if (previous && previous.role !== 'user' && contentOf(previous).includes(UNCLEAR_MARKER)) {
+    if (UNSURE_OR_YES_REGEX.test(text)) return detectSafetyRisk(text) ?? 'crisis';
+    return detectSafetyRisk(text.replace(DENIAL_REGEX, ''));
+  }
+  return detectSafetyRisk(text);
 }
 
 export function safetyReply(risk: SafetyRisk, text = ''): { text: string; quickReplies: string[] } {
   switch (risk) {
+    case 'unclear':
+      return {
+        text: `ขอถามตรงๆ เพราะเป็นห่วงนะ ที่พูดแบบนี้ หมายถึงอยากออกไปจากเรื่องที่เจออยู่ ${UNCLEAR_MARKER}?\n\nบอกเราตามจริงได้เลย เราฟังอยู่ ถ้าอยากคุยกับคนจริงๆ โทร 1323 ได้ฟรี 24 ชม.`,
+        quickReplies: ['อยากออกจากเรื่องนี้ ไม่ได้คิดเรื่องตาย', 'มีความคิดไม่อยากมีชีวิตอยู่', 'ไม่แน่ใจ'],
+      };
     case 'danger':
       return {
         text: `โทร 191 ตอนนี้เลยนะ\nไปอยู่จุดที่ปลอดภัย และเรียกคนใกล้ๆ ให้ช่วย`,

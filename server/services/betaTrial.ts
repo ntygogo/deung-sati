@@ -1,5 +1,5 @@
 import { billingMode } from './billingConfig.js';
-import { detectSafetyRisk } from '../../src/shared/chat-protocol/safetyRules.js';
+import { detectChatSafetyRisk } from '../../src/shared/chat-protocol/safetyRules.js';
 import { boundChatInput, quotaStatus, reserveChat, QuotaError } from './chatQuota.js';
 import { paidCoverage } from './billing.js';
 import { db } from '../db/database.js';
@@ -53,7 +53,7 @@ export async function requireBetaTrial(req: AuthenticatedRequest, res: Response,
   // Safety replies are fixed text with no model call, so no usage limit may block them.
   const last = req.body.messages[req.body.messages.length - 1];
   const lastText = last?.content ?? last?.text;
-  if (last?.role === 'user' && typeof lastText === 'string' && detectSafetyRisk(lastText.trim())) { next(); return; }
+  if (last?.role === 'user' && typeof lastText === 'string' && detectChatSafetyRisk(req.body.messages)) { next(); return; }
   try { boundChatInput(req.body); } catch (e) { res.status(400).json({error:(e as Error).message}); return; }
   try {
     const trial = await chatAccessStatus(req.userId, true);

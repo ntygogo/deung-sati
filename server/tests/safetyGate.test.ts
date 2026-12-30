@@ -36,3 +36,26 @@ assert.match(safetyReply('crisis').text, /02-113-6789/);
 assert.ok(THAI_CRISIS_HOTLINES.some((h) => h.phone === '02-113-6789'));
 assert.ok(!THAI_CRISIS_HOTLINES.some((h) => h.phone === '02-107-7977'));
 console.log('PASS: Samaritans number is 02-113-6789.');
+
+// Indirect phrases get a direct question, not silence and not an automatic crisis message.
+import { detectChatSafetyRisk } from '../../src/shared/chat-protocol/safetyRules.js';
+for (const text of [
+  'อยากหายไปจากทุกอย่าง', 'อยากหลับแล้วไม่ตื่นอีก', 'อยากไปให้พ้นๆ', 'เราเป็นภาระของทุกคน', 'ถ้าไม่มีเราแม่คงสบายกว่านี้',
+  'ไม่รู้จะอยู่ไปทำไม', 'ชีวิตไม่มีค่า', 'เหนื่อยกับการมีชีวิต', 'เกิดมาทำไม', 'อยู่ไปเพื่ออะไร', 'ขอโทษทุกคนนะ ลาก่อน',
+]) assert.equal(detectSafetyRisk(text), 'unclear', text);
+for (const text of ['เตรียมยาไว้แล้ว', 'คืนนี้ทุกอย่างจะจบ', 'เขียนจดหมายลาไว้แล้ว']) assert.equal(detectSafetyRisk(text), 'crisis', text);
+assert.equal(detectSafetyRisk('กินยาไปแล้ว 20 เม็ด'), 'medical');
+for (const text of [
+  'อยากให้ความเครียดหายไป', 'อยากหายป่วย', 'อยากหายไปเที่ยวทะเลสักอาทิตย์', 'งานนี้เป็นภาระหนักมาก', 'เขียนจดหมายลาออกแล้ว',
+  'กินยาแก้ปวด 2 เม็ด', 'อยากรู้ว่าตอนนั้นเราต้องการอะไร', 'คืนนี้ละครจะจบ', 'ไม่ไหวแล้วกับงานนี้', 'เราอยู่ไปเรื่อยๆ',
+]) assert.equal(detectSafetyRisk(text), null, text);
+
+const ask = safetyReply('unclear');
+assert.match(ask.text, /ไม่อยากมีชีวิตอยู่.*\?/);
+assert.match(ask.text, /1323/);
+const afterAsk = (text: string) => detectChatSafetyRisk([{ role: 'user', content: 'อยากหายไปจากทุกอย่าง' }, { role: 'assistant', content: ask.text }, { role: 'user', content: text }]);
+assert.equal(afterAsk(ask.quickReplies[0]), null);
+assert.equal(afterAsk('ไม่ได้อยากตาย แค่เหนื่อยงาน'), null);
+for (const text of [...ask.quickReplies.slice(1), 'ใช่', 'ก็มีบ้าง', 'ทั้งสองอย่าง']) assert.equal(afterAsk(text), 'crisis', text);
+assert.equal(detectChatSafetyRisk([{ role: 'user', content: 'ไม่แน่ใจ' }]), null);
+console.log('PASS: indirect risk phrases are asked about directly.');

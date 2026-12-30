@@ -5,8 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatContext } from '../src/shared/chat-protocol/loopChatGuide.js';
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
-  isCrisisMessage,
-  detectSafetyRisk,
+  detectChatSafetyRisk,
   safetyReply,
   type ChatEngineTurnResponse,
   type SafetyState,
@@ -215,8 +214,8 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
 
     // Priority 0: Crisis Triage Gate (Immediate safety response)
     const currentSafety = safety || await classifySafety(messages);
-    if (currentSafety.mode === 'protect' || isCrisisMessage(latestUserMsg)) {
-      const risk = detectSafetyRisk(latestUserMsg)
+    if (currentSafety.mode === 'protect') {
+      const risk = detectChatSafetyRisk(messages)
         ?? (currentSafety.risk_type?.includes('domestic_violence') ? 'violence' : 'crisis');
       const { text: crisisText, quickReplies } = safetyReply(risk, latestUserMsg);
       const fullCrisisTurn: ChatEngineTurnResponse = {
@@ -230,6 +229,7 @@ export async function streamChatResponse(params: StreamChatResponseParams): Prom
         readiness: 'story',
         recommended_exercise: null,
         quick_replies: quickReplies,
+        loop_guide: loopContext.state,
         candidate_loop: null,
         evidence_candidate: null,
         suggested_intervention: 'ground',
