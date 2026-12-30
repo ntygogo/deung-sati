@@ -9,6 +9,8 @@ import { AuthModal } from './components/AuthModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { CompanionProvider } from './context/CompanionContext';
+import { PrivacyProvider, usePrivacy } from './context/PrivacyContext';
+import { ConsentGate } from './components/ConsentGate';
 
 function AccountApp() {
   const { currentUser, isLoading } = useAuth();
@@ -16,6 +18,13 @@ function AccountApp() {
   if (!currentUser) return <AuthModal isOpen required initialMode="register" onClose={() => {}} />;
   // Remount account-owned state and chat when the identity changes.
   // Guest drafts remain in their existing local storage and are not uploaded.
+  return <PrivacyProvider key={currentUser.id}><ConsentedApp /></PrivacyProvider>;
+}
+
+function ConsentedApp() {
+  const { currentUser } = useAuth();
+  const { status } = usePrivacy();
+  if (status && !status.complete) return <ConsentGate />;
   return <CompanionProvider key={currentUser?.id ?? 'guest'}><BetaTrialProvider><App /><BillingReturn /></BetaTrialProvider></CompanionProvider>;
 }
 

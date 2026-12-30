@@ -20,7 +20,7 @@ async function request(path: string, method = 'GET', body?: unknown, token?: str
 }
 try {
   assert.equal((await request('/chat/stream', 'POST', {messages:[{role:'user',content:'hello'}]})).status,401);
-  const signup = await request('/auth/register','POST',{name:'Beta test',email:'beta@example.test',password:'Test-only-7491'});
+  const signup = await request('/auth/register','POST',{consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},name:'Beta test',email:'beta@example.test',password:'Test-only-7491'});
   assert.equal(signup.status,200);
   const {token} = await signup.json() as {token: string};
   for (const path of ['/companion/create','/companion/hatch','/wallet/purchase','/user/future-self']) {
@@ -35,7 +35,7 @@ try {
   const otherDevice = (await login.json() as {token: string}).token;
   const read = await request('/loops/conversations/beta-test','GET',undefined,otherDevice);
   assert.equal((await read.json() as {conversation:{messages:{text:string}[]}}).conversation.messages[0].text,doc.messages[0].text);
-  const second = await request('/auth/register','POST',{name:'Other',email:'other@example.test',password:'Test-only-7491'});
+  const second = await request('/auth/register','POST',{consents:{age_18_plus:true,ai_processing:true,sensitive_records:true},name:'Other',email:'other@example.test',password:'Test-only-7491'});
   const otherToken = (await second.json() as {token: string}).token;
   assert.equal((await request('/loops/conversations/beta-test','GET',undefined,otherToken)).status,404);
   assert.equal((await request('/loops/conversations/beta-test','PUT',doc,otherToken)).status,404);

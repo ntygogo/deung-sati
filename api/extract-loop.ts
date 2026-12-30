@@ -2,6 +2,7 @@ type VercelRequest = any;
 type VercelResponse = any;
 import { GoogleGenAI } from '@google/genai';
 import { requireAuth } from '../server/middleware/auth.js';
+import { blockWithoutConsent } from '../server/services/privacy.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -11,6 +12,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let authenticated = false;
   await requireAuth(req, res, () => { authenticated = true; });
   if (!authenticated) return;
+  // This sends the conversation to Gemini, so it needs the AI consent.
+  if (await blockWithoutConsent(req.userId, res)) return;
 
   const { messages } = req.body || {};
   const apiKey =
