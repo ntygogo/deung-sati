@@ -231,6 +231,42 @@ for (const quote of ['อยากให้ความเครียดมั�
   assert.equal(c.say('อยากให้ความเครียดมันเบาลง', { needClues: { why: { quote } } }).loop_guide.needAsk, 'why', quote);
 }
 
+// People who push back: no menu, no form, a plain answer.
+{
+  const c = chat();
+  c.say('แอปไร้สาระ จะช่วยอะไรได้'); c.say('AI ก็แค่พูดตามบท', { loopTrace: { trigger: { quote: 'AI ก็แค่พูดตามบท' } } });
+  assert.equal(c.say('ไม่ต้องมาสอน', { loopTrace: { emotion_or_body: { quote: 'ไม่ต้องมาสอน' } } }).loop_guide.mode, 'listening', 'no mode menu while they push back');
+}
+{
+  const c = chat();
+  c.say('เมียจู้จี้ทุกเรื่อง รำคาญมาก', { loopTrace: { trigger: { quote: 'เมียจู้จี้ทุกเรื่อง' }, emotion_or_body: { quote: 'รำคาญมาก' } } });
+  assert.match(c.say(LOOP_CHAT_NEED).assistant_message, /อีกฝ่าย/, 'เมีย is another person');
+  c.say('อยากให้เมียหยุดบ่นบ้าง');
+  const split = c.say('ยังไงเขาก็ต้องเปลี่ยนให้ได้ ไม่ใช่ผม');
+  assert.match(split.assistant_message, /สิ่งที่คุมไม่ได้คือคนอื่น/);
+}
+{
+  const c = chat();
+  c.say('เมียจู้จี้ทุกเรื่อง รำคาญมาก', { loopTrace: { trigger: { quote: 'เมียจู้จี้ทุกเรื่อง' }, emotion_or_body: { quote: 'รำคาญมาก' } } });
+  c.say(LOOP_CHAT_NEED);
+  const stop = c.say('ไม่ต้องมาถามผม ไปถามเมียผมโน่น');
+  assert.match(stop.assistant_message, /หยุดถาม/);
+  assert.doesNotMatch(stop.assistant_message, /\?/);
+  assert.deepEqual([stop.loop_guide.mode, stop.loop_guide.needAsk, stop.quick_replies.length], ['listening', null, 0]);
+}
+for (const text of ['โลกนี้ไม่มีใครหวังดีจริงหรอก แอปนี้ก็หลอกเอาข้อมูล', 'ที่พิมพ์ไปนี่ส่งไปไหน', 'แอพเก็บข้อมูลไปขายปะ']) {
+  const t = chat().say(text);
+  assert.match(t.assistant_message, /Google/, text); assert.match(t.assistant_message, /ลบ/, text);
+}
+for (const text of ['แฟนแอบอ่านแชตเรา', 'เพื่อนเอาข้อมูลเราไปขาย', 'แฟนอ่านแชตแล้วไม่ตอบ']) assert.doesNotMatch(chat().say(text).assistant_message, /Google/, text);
+{ // A note the model wrote to itself is not shown.
+  const c = chat();
+  c.say('เมื่อวานตวาดลูกน้อง', { loopTrace: { trigger: { quote: 'เมื่อวานตวาดลูกน้อง' } } });
+  const t = c.say('รู้สึกแย่', { loopTrace: { emotion_or_body: { quote: 'รู้สึกแย่' } }, loopSummary: 'รับฟังและเคารพความรู้เท่าทันของเธอ โดยไม่สอนหรือยัดเยียดบทเรียนใดๆ' });
+  assert.equal(t.loop_guide.mode, 'offered'); assert.doesNotMatch(t.assistant_message, /ยัดเยียด/);
+}
+for (const text of ['เมื่อกี้แม่ถามทำไมกลับดึก', 'เราไม่รู้จะตอบยังไง', 'เพื่อนหลอกเรา']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).stopAsking, false, text);
+
 // Unsupported guesses never reach the user.
 for (const [need, because] of [
   ['ความรัก', 'ประโยคที่ไม่เคยพูด'], ['การเยียวยาปมวัยเด็ก', feeling], ['ให้แฟนตอบไวขึ้น', feeling],
