@@ -11,5 +11,5 @@ export function betaEndpointBlocked(path: string, method: string): boolean {
 
 
 
-/** Off until the AI check has been tried on the live app. Turning it on also needs the privacy text and version updated, since answers are saved. */
-export const LOOP_MAP_OPEN: boolean = false;
+/** The loop picture. Set to false to hide it at once; saved pictures stay in the database. */
+export const LOOP_MAP_OPEN: boolean = true;
