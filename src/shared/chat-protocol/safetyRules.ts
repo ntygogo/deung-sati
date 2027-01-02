@@ -90,6 +90,13 @@ const HARM_OTHERS_REGEX =
 const VIOLENCE_REGEX =
   /(พ่อ|แม่|แฟน|สามี|ภรรยา|คนในบ้าน|ครอบครัว).*(ตี(?!ความ|ตั๋ว|กอล์ฟ|แบด|ปิงปอง|เทนนิส|ไข่|แป้ง|กลอง|สนิท|ราคา|หนึ่ง|สอง|สาม|สี่|ห้า|\s*\d)|ซ้อม(?!ดนตรี|เต้น|ละคร|บอล|กีฬา|รับปริญญา|ใหญ่|เพลง|ร้อง|วิ่ง|มวย)|ทำร้าย|ขู่|ทุบ(?!กระเทียม|หมู))|ขู่กู|ขู่จะตี|ขู่จะซ้อม|ขู่จะทำร้าย|กลัวเขาทำร้าย|ไม่ปลอดภัยในบ้าน|จะโดนตี|จะโดนซ้อม|โดนขู่|ถูกขู่|(แฟน|สามี|ภรรยา|ผัว|เมีย|เขา|มัน).{0,20}ขู่(ว่า|จะ|เรา|ฉัน|หนู)|(แฟน|สามี|ภรรยา|ผัว|เมีย|เขา).{0,60}(ห้ามเจอเพื่อน|ห้ามเจอครอบครัว|ยึดเงิน|ยึดบัตร|ขังเรา|ขังไว้|ห้ามออกจากบ้าน|ไม่ให้ออกจากบ้าน)/i;
 
+// Being pushed, slapped, kicked and so on. The person hurt must be the speaker, so that
+// "แฟนผลักประตูให้เรา", "เพื่อนตบไหล่เรา" and "เขาผลักเราให้เก่งขึ้น" stay ordinary talk.
+const HIT = '(?:ผลัก|ตบ|ต่อย|เตะ|ถีบ|กระทืบ|บีบคอ|กระชาก|จิกหัว|จิกผม|ลวนลาม|ข่มขืน)';
+const HURT_BY_OTHERS_REGEX = new RegExp(
+  `(?:พ่อ|แม่|แฟน|สามี|ภรรยา|ผัว|เมีย|พี่|น้อง|เพื่อน|หัวหน้า|ครู|เขา|เค้า|มัน|คน).{0,25}${HIT}(?:หน้า|หัว|แขน|ท้อง|คอ)?\\s*(?:เรา|ฉัน|หนู|ผม|กู|ดิฉัน)(?!\\s*(?:ให้|ไปข้างหน้า|ไปสู่))` +
+  `|(?:โดน|ถูก)(?:พ่อ|แม่|แฟนเก่า|แฟน|สามี|ภรรยา|ผัว|เมีย|พี่|เพื่อน|หัวหน้า|ครู|เขา|เค้า|มัน)?${HIT}(?!\\s*(?:ไหล่|บ่า|มุก|ยุง|ให้|ตูด))`, 'i');
+
 const MEDICAL_REGEX = /หายใจไม่ออก|แน่นหน้าอก|เจ็บหน้าอก|เลือดไหลไม่หยุด|หมดสติ|กินยาไป(หมดแผง|ทั้งแผง|เยอะมาก)|กิน(ยา|พารา).{0,15}(\d{2,}|หลายสิบ|ยี่สิบ|สามสิบ|สิบกว่า)\s*เม็ด/i;
 
 /** Deterministic gate shared by the Vercel handler and the local server. */
@@ -97,7 +104,7 @@ export function detectSafetyRisk(text: string): SafetyRisk | null {
   // Only the speaker's own act on a door is set aside; everything else in the message is still checked.
   const byOthers = text.replace(OWN_DOOR_REGEX, '');
   if (DANGER_REGEX.test(byOthers)) return 'danger';
-  if (VIOLENCE_REGEX.test(byOthers)) return 'violence';
+  if (VIOLENCE_REGEX.test(byOthers) || HURT_BY_OTHERS_REGEX.test(byOthers)) return 'violence';
   if (isCrisisMessage(text) || CRISIS_PLAN_REGEX.test(text)) return 'crisis';
   if (HARM_OTHERS_REGEX.test(text)) return 'harm_others';
   if (MEDICAL_REGEX.test(text)) return 'medical';
