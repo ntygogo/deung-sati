@@ -1,7 +1,7 @@
 import { PhaseTwo } from './components/PhaseTwo';
 import { useBetaTrial } from './context/BetaTrialContext';
 import { BetaTrialNotice } from './components/BetaTrialNotice';
-import { CHAT_ONLY_BETA, betaScreenAllowed } from './shared/release';
+import { CHAT_ONLY_BETA, LOOP_MAP_OPEN, betaScreenAllowed } from './shared/release';
 import { ChatBetaHome } from './components/ChatBetaHome';
 import { authHeaders } from './utils/authHeaders';
 import React, { useEffect, useRef, useState } from "react";
@@ -636,7 +636,7 @@ export default function App() {
         {showSavedLoops && <div className="beta-history-dialog" role="dialog" aria-modal="true" aria-label="ลูปที่บันทึก" style={{ position: 'fixed', inset: 0, zIndex: 11000, background: '#faf6fc', padding: 20, overflowY: 'auto' }}>
           <button onClick={() => { setShowSavedLoops(false); setSelectedChatTrace(null); }}>กลับไปแชท</button>
           <h2>ลูปที่บันทึก</h2>
-          {!chats.isGuest && <button type="button" className="loop-map-open" onClick={() => setShowSavedMaps(true)}>ดูภาพวงจรที่เก็บไว้</button>}
+          {LOOP_MAP_OPEN && !chats.isGuest && <button type="button" className="loop-map-open" onClick={() => setShowSavedMaps(true)}>ดูภาพวงจรที่เก็บไว้</button>}
           {showSavedMaps && <LoopMap canSave onClose={() => setShowSavedMaps(false)} />}
           {traces.length === 0 && <p>เมื่อบันทึกลูปแล้ว กลับมาคุยต่อได้ที่นี่</p>}
           {selectedChatTrace ? <><h3>{selectedChatTrace.title}</h3><p>{selectedChatTrace.summary}</p><TraceConversationActions trace={selectedChatTrace} history={chats.history} resume={resumeTrace} remove={chats.removeHistory} isGuest={chats.isGuest} /><button onClick={() => setSelectedChatTrace(null)}>ดูลูปอื่น</button></> : traces.map(t => <button key={t.id} onClick={() => setSelectedChatTrace(t)} style={{ display: 'block', padding: 16, margin: '12px 0', width: '100%', textAlign: 'left' }}>{t.title}</button>)}
@@ -1221,7 +1221,7 @@ function ChatScreen({
   const serverLoopReadiness = lastAiWithTurn?.structuredTurn?.loop_readiness || 'collecting';
   const serverExtractedLoop = lastAiWithTurn?.structuredTurn?.extracted_loop || null;
   const activeLoopGuide = lastAiWithTurn?.structuredTurn?.loop_guide;
-  const offerLoopMap = canOfferLoopMap(messages, activeLoopGuide);
+  const offerLoopMap = LOOP_MAP_OPEN && canOfferLoopMap(messages, activeLoopGuide);
   const isLoopReady = serverLoopReadiness === 'ready' && Boolean(serverExtractedLoop);
 
   const currentJourneyStep = mapTurnToUserFacingStep(

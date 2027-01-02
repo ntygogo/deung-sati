@@ -3,6 +3,7 @@ import { db } from '../db/database.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import { blockWithoutConsent } from '../services/privacy.js';
 import { checkLoopMap, mapChecksLeft } from '../services/loopMapSafety.js';
+import { LOOP_MAP_OPEN } from '../../src/shared/release.js';
 import { cleanLoopMap, mapRisk } from '../../src/shared/loopMap.js';
 
 export const loopMapsRouter = Router();
@@ -23,6 +24,8 @@ loopMapsRouter.post('/check', async (req: AuthenticatedRequest, res) => {
     res.status(503).json({ error: 'ตอนนี้ยังทำภาพไม่ได้ คำตอบยังอยู่ ลองกดอีกครั้งได้' });
   }
 });
+// While the feature is closed, only the check above answers: nothing is stored and no table is created.
+loopMapsRouter.use((_req, res, next) => { if (LOOP_MAP_OPEN || process.env.NODE_ENV === 'test') next(); else res.status(404).json({ error: 'ภาพวงจรยังไม่เปิดใช้' }); });
 loopMapsRouter.use(async (_req, res, next) => {
   try {
     ready ??= db.execute(`CREATE TABLE IF NOT EXISTS loop_maps (
