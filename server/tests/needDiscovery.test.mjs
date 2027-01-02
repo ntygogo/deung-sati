@@ -179,9 +179,9 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
   const yes = say(NEED_YES);
   assert.deepEqual(yes.quick_replies.slice(0, 2), [LOOP_CHAT_TALK, LOOP_CHAT_SELF_CARE]);
   const split = say('แต่ยังไงเขาก็ต้องตอบให้ได้', { loopSummary: 'รอมาขนาดนี้ อยากได้คำตอบมากเลยนะ' });
-  assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*บนโลกนี้มีทั้งสิ่งที่เราคุมได้ และสิ่งที่เราคุมไม่ได้[\s\S]*คุมไม่ได้คือคนอื่น[\s\S]*คุมได้คือตัวเราเอง เช่น[\s\S]*รับผิดชอบชีวิต[\s\S]*เริ่มจากอันไหน/);
+  assert.match(split.assistant_message, /^รอมาขนาดนี้[\s\S]*บนโลกนี้มีทั้งสิ่งที่เราคุมได้ และสิ่งที่เราคุมไม่ได้[\s\S]*คุมไม่ได้คือคนอื่น[\s\S]*คุมได้คือตัวเราเอง เช่น[\s\S]*เปลี่ยนตัวเองให้ได้ก่อน[\s\S]*เริ่มจากอันไหน/);
   assert.doesNotMatch(split.assistant_message, /คุม(?:ความ)?(?:อารมณ์|รู้สึก)/);
-  assert.match(split.assistant_message, /คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ/);
+  assert.match(split.assistant_message, /ถ้าอยากเปลี่ยนคนอื่น เราก็ต้องเปลี่ยนตัวเองให้ได้ก่อน/);
   assert.deepEqual(split.quick_replies, [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE]);
   for (const chip of split.quick_replies) {
     const t = applyLoopChat(prepareLoopChat([{ role: 'user', content: event }, { role: 'user', content: chip }], split.loop_guide), {}, base);
@@ -207,7 +207,7 @@ for (const [text, expected] of [
   const c = chat({ mode: 'review', fields: { trigger: 'x', needs: 'อยากให้เขาฟัง' }, skipped: [], asked: null, nextOfferAt: 2, needCheck: { status: 'confirmed', need: 'การถูกรับฟัง', tried: [] } });
   c.messages.push({ role: 'user', content: 'แฟนตีเราเมื่อคืน' }, { role: 'assistant', content: 'ตอนนี้ปลอดภัยไหม' });
   const turn = c.say('เขาต้องขอโทษเรา');
-  assert.doesNotMatch(turn.assistant_message, /คุมได้|รับผิดชอบชีวิต/);
+  assert.doesNotMatch(turn.assistant_message, /คุมได้|รับผิดชอบชีวิต|เปลี่ยนตัวเอง/);
   assert.ok(!turn.quick_replies.includes(LOOP_CHAT_TALK));
 }
 
@@ -222,7 +222,7 @@ for (const leak of ['สิ่งที่เธอต้องการจร�
   assert.ok(!why.assistant_message.includes(leak));
   assert.equal(why.loop_guide.needAsk, 'why');
   assert.match(why.assistant_message, /เพราะอะไร/);
-  assert.match(c.say('จะได้หายเหนื่อย', { loopSummary: 'อ่านมาทั้งเดือนมันเหนื่อยนะครับ' }).assistant_message, /^อ่านมาทั้งเดือนมันเหนื่อยนะ\n/, 'a plain reflection stays');
+  assert.match(c.say('จะได้หายเหนื่อย', { loopSummary: 'อ่านมาทั้งเดือนมันเหนื่อยนะครับ' }).assistant_message, /^แล้วถ้า/, 'the next question comes straight away');
 }
 
 // The wish or the event is not its own reason: "why" is still asked (skipped live with Gemini).
@@ -410,5 +410,19 @@ assert.equal(prepareLoopChat([{ role: 'user', content: LOOP_CHAT_START }]).needR
   const g = chat();
   g.say(event); g.say(LOOP_CHAT_NEED); g.say(feeling); g.say(WISH); g.say('เพราะเราเป็นห่วง'); g.say('คงเหงา');
   assert.equal(g.say('กลัวโดนทิ้ง', guess('ความสัมพันธ์และความผูกพันกับลูก', 'กลัวโดนทิ้ง')).loop_guide.needCheck.need, 'ความสัมพันธ์และความผูกพันกับลูก');
+}
+// นัตตี้, 2 Jan 2027: ask straight away, and word the need the way people talk.
+{
+  const g = chat(); const loopSummary = 'มันน่าเหนื่อยมากเลยนะ';
+  g.say(event); g.say(LOOP_CHAT_NEED, { loopSummary });
+  for (const text of [feeling, WISH, 'เพราะเราเป็นห่วง', 'คงเหงา']) assert.doesNotMatch(g.say(text, { loopSummary }).assistant_message, /น่าเหนื่อย/, text);
+  const spoken = 'อยากรู้สึกว่าลูกยังใกล้กับเราอยู่';
+  const t = g.say('กลัวโดนทิ้ง', guess(spoken, 'กลัวโดนทิ้ง'));
+  assert.ok(t.assistant_message.includes(`ตอนนั้นเธออาจกำลัง “${spoken}” ใกล้ไหม?`), t.assistant_message);
+  const yes = g.say('ใช่'); assert.ok(yes.assistant_message.startsWith(`ตอนนั้นข้างในเธอ “${spoken}”`), yes.assistant_message);
+  assert.match(yes.loop_guide.fields.needs, /\(อยากรู้สึก/);
+  // A wish about the other person is still not a need.
+  const w = chat(); w.say(event); w.say(LOOP_CHAT_NEED); w.say(feeling); w.say(WISH); w.say('เพราะเราเป็นห่วง'); w.say('คงเหงา');
+  assert.notEqual(w.say('กลัวโดนทิ้ง', guess('อยากให้เขาตอบแชต', 'กลัวโดนทิ้ง')).loop_guide.needCheck?.status, 'proposed');
 }
 console.log('PASS: need discovery proposes tentatively, needs agreement, and stops when it should.');
