@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/loop-maps/:path*",
+      "destination": "/api"
+    },
+    {
       "source": "/api/notebook/:path*",
       "destination": "/api"
     },

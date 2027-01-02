@@ -77,6 +77,7 @@ export class UserRepository {
       [userId]
     );
     const notebook = await this.optionalQuery('SELECT id, kind, text, created_at FROM notebook_entries WHERE user_id = $1 ORDER BY created_at ASC', [userId]);
+    const loopMaps = await this.optionalQuery('SELECT conversation_id, answers_json, updated_at FROM loop_maps WHERE user_id = $1 ORDER BY updated_at ASC', [userId]);
     const futureSelf = await this.optionalQuery('SELECT journal_json, updated_at FROM future_self_journals WHERE user_id = $1', [userId]);
     const trial = await this.optionalQuery('SELECT started_at, expires_at, interested_at FROM beta_trials WHERE user_id = $1', [userId]);
     const parse = (v: unknown) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return v; } };
@@ -87,6 +88,7 @@ export class UserRepository {
       onboardingAnswers: answers,
       chats: chats.map(c => ({ id: c.id, parentTraceId: c.parent_trace_id, draftTraceId: c.draft_trace_id, updatedAt: c.updated_at, messages: parse(c.messages_json) })),
       notebook,
+      loopMaps: loopMaps.map(m => ({ chatId: m.conversation_id, updatedAt: m.updated_at, answers: parse(m.answers_json) })),
       futureSelf: futureSelf[0] ? { ...parse(futureSelf[0].journal_json), updatedAt: futureSelf[0].updated_at } : null,
       companion: companion ? { ...companion, growthDna: dna } : null,
       loopTraces: traces,

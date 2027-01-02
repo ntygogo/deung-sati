@@ -1,4 +1,5 @@
 import { notebookRouter } from './routes/notebook.js';
+import { loopMapsRouter } from './routes/loopMaps.js';
 import { settleChat } from './services/chatQuota.js';
 import { billingRouter, stripeWebhook } from './routes/billing.js';
 import { betaRouter } from './routes/beta.js';
@@ -33,6 +34,7 @@ apiApp.use((req, res, next) => {
   next();
 });
 apiApp.use('/notebook', notebookRouter);
+apiApp.use('/loop-maps', loopMapsRouter);
 apiApp.use('/beta', betaRouter);
 apiApp.use('/billing', billingRouter);
 apiApp.use('/loops/conversations', conversationsRouter);

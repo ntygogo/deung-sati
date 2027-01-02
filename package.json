@@ -16,6 +16,7 @@
     "test:billing": "node --import tsx --test server/tests/billing.test.ts",
     "test:beta": "NODE_ENV=test DB_DRIVER=sqlite node --import tsx server/tests/chatBeta.test.ts",
     "test:quota": "node --import tsx --test server/tests/chatQuota.test.ts",
+    "test:loop-map": "NODE_ENV=test DB_DRIVER=sqlite GEMINI_API_KEY= tsx server/tests/loopMap.test.ts",
     "test:privacy": "NODE_ENV=test DB_DRIVER=sqlite GEMINI_API_KEY= tsx server/tests/privacyV1.test.ts"
   },
   "dependencies": {
