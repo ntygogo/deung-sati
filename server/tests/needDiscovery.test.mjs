@@ -295,6 +295,20 @@ for (const [text, mode] of [['ถามก็บอกว่านิดเด�
   const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); assert.equal(c.say('น้อยใจ', { loopTrace: { emotion_or_body: { quote: 'น้อยใจ' } } }).loop_guide.asked, 'needs');
   assert.equal(c.say(text, { loopTrace: { needs: { quote: text } } }).loop_guide.mode, mode, text);
 }
+for (const [raw, shown] of [
+  ['อยากมั่นใจว่าควบคุมเวลาและชีวิตตัวเองได้', 'อยากมั่นใจว่าควบคุมเวลาและชีวิตตัวเองได้'], ['อยากมั่นใจว่าเครดิตและความพยายามเป็นของเรา', 'อยากมั่นใจว่าเครดิตและความพยายามเป็นของเรา'],
+  ['อยากมั่นใจว่าเรายังสำคัญและไม่ถูกทิ้ง', 'อยากมั่นใจว่าเรายังสำคัญ'],
+]) {
+  const c = chat(); c.say(event); c.say(LOOP_CHAT_NEED); c.say(feeling); c.say(WISH); c.say('เพราะเราเป็นห่วง'); c.say('คงเหงา');
+  assert.equal(c.say('กลัวโดนทิ้ง', guess(raw, 'กลัวโดนทิ้ง')).loop_guide.needCheck.need, shown);
+}
+{ // A reason is not the thought in the moment, and a past act is not a next step.
+  const c = chat(); const reason = 'เพราะมันเรื่องเล็ก', past = 'เราปิดประตูใส่หน้าเขาแล้วออกไปเดินข้างนอก', plan = 'พรุ่งนี้จะคุยกับเขาหลังกินข้าวเสร็จแล้ว';
+  c.say(event, { loopTrace: { trigger: { quote: event } } });
+  assert.equal(c.say(reason, { loopTrace: { automatic_story: { quote: reason } } }).loop_guide.fields.automatic_story, undefined);
+  assert.equal(c.say(past, { loopTrace: { micro_action: { quote: past } } }).loop_guide.fields.micro_action, undefined);
+  assert.equal(c.say(plan, { loopTrace: { micro_action: { quote: plan } } }).loop_guide.fields.micro_action, plan);
+}
 { // "Just venting" holds on the following turns too.
   const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); c.say('แค่อยากระบาย');
   for (const text of ['แม่งเอ๊ย', 'เหนื่อยมากเลยวันนี้', 'เบื่อไปหมด']) assert.equal(c.say(text).loop_guide.mode, 'listening', text);

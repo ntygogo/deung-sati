@@ -198,7 +198,11 @@ function validObservation(key: LoopChatField, value: string): boolean {
   if ((key === 'options' || key === 'micro_action') && /^(?:เรา|ฉัน|ผม|หนู)?(?:ยัง)?(?:ไม่พร้อม|ไม่อยากทำอะไร|ไม่ได้เลือก)/u.test(value)) return false;
   if (key === 'needs' && /(?:ต้องการ|อยากได้)อะไร/u.test(value.replace(/\s+/gu, ''))) return false;
   if (key === 'needs' && /(?:ใช้คำว่า|เรียกว่า|เรียกแบบนี้|ชื่ออารมณ์)/u.test(value)) return false;
+  // What they already did is not the small step they plan to take.
+  if (key === 'micro_action' && /แล้ว/u.test(value) && !/จะ|ลอง|ขอ|ตั้งใจ|พรุ่งนี้|ครั้งหน้า/u.test(value)) return false;
   if (key !== 'automatic_story') return true;
+  // "Because..." answers why they wished for it; the thought in the moment is something else.
+  if (/^(?:ก็)?เพราะ/u.test(value.trim())) return false;
   if (lastMatchIndex(value, reportedThought) >= 0 && lastMatchIndex(value, ownThought) < lastMatchIndex(value, reportedThought)) return false;
   // A body sensation or the act of self-criticism is not the content of a thought.
   return !/^(?:มัน)?(?:อัดแน่นในหัว|แน่นหน้าอก|ตึงที่ไหล่|จุกที่อก|หัวตื้อ)(?:ไปหมด|มาก|ๆ)?$/u.test(value.replace(/\s+/gu, '')) &&
@@ -342,7 +346,10 @@ function readNeedGuess(value: unknown, userTexts: string[], tried: string[]): { 
   // One need at a time: "A and B" asks them to agree to two things at once.
   const first = whole.length > 24 ? whole.split(/\s*และ/u)[0].trim() : whole;
   // A bare "ความสัมพันธ์" or "ความหมาย" tells them nothing; keep the longer wording then.
-  const need = first.length >= 14 ? first : whole;
+  // "มั่นใจว่าควบคุมเวลาและชีวิตได้" cut at "และ" would leave half a sentence, so cut only a clause that stands alone.
+  const clause = first.includes('ว่า') ? first.slice(first.indexOf('ว่า') + 3) : null;
+  const standsAlone = clause === null || /ยัง|ไม่|จะ|ได้|มี|เป็น|ถูก|สำคัญ|ปลอดภัย|รัก/u.test(clause);
+  const need = first.length >= 14 && standsAlone ? first : whole;
   const because = raw.because.trim().replace(/^[“"']+|[”"']+$/gu, '');
   if (need.length < 3 || need.length > 60 || because.length < 4 || because.length > 120) return null;
   if (/[?？]|ปม|บาดแผล|วัยเด็ก|ตอนเด็ก|ในอดีต|ขาดความรัก|เสมอมา|ตลอดชีวิต|ลึก\s*ๆ|จริง\s*ๆ/u.test(need)) return null;
