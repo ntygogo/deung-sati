@@ -11,8 +11,22 @@ let turn = applyLoopChat(prepareLoopChat(messages), {loopTrace:{trigger:{quote:e
 assert.equal(turn.loop_guide.mode,'listening');
 messages.push(u(feeling));
 turn = applyLoopChat(prepareLoopChat(messages,turn.loop_guide), {loopTrace:{emotion_or_body:{quote:feeling}},loopSummary:'งานถูกขอแก้และเธอเสียใจ'}, base);
-assert.equal(turn.loop_guide.mode,'offered');
-assert.deepEqual(turn.quick_replies,[LOOP_CHAT_VENT,LOOP_CHAT_START,LOOP_CHAT_NEED]);
+// Enough has been told: ask the next question straight away, never "vent or explore?".
+assert.equal(turn.loop_guide.mode,'guided');
+assert.equal(turn.loop_guide.asked,'needs');
+assert.doesNotMatch(turn.assistant_message,/ระบายต่อ|สำรวจ/u);
+assert.equal(turn.quick_replies.includes(LOOP_CHAT_START),false);
+assert.equal(turn.quick_replies.includes(LOOP_CHAT_NEED),false);
+// Someone who keeps telling the story is listened to, then asked again on a later turn.
+const onward=[...messages,u('แล้ววันนี้หัวหน้าก็เดินมาพูดเรื่องเดิมต่อหน้าทุกคนในห้องประชุมอีก')];
+const heard=applyLoopChat(prepareLoopChat(onward,turn.loop_guide),{},base);
+assert.equal(heard.loop_guide.mode,'listening'); assert.equal(heard.assistant_message,base.assistant_message);
+const askedAgain=applyLoopChat(prepareLoopChat([...onward,u('เพื่อนร่วมงานก็เงียบกันหมด'),u('ไม่มีใครช่วยพูดเลย')],heard.loop_guide),{},base);
+assert.equal(askedAgain.loop_guide.asked,'needs');
+// A short or wish-like reply counts as an answer, not as more story.
+assert.equal(applyLoopChat(prepareLoopChat([...messages,u('อยากให้เขาบอกดี ๆ ว่าต้องแก้ตรงไหนบ้าง')],turn.loop_guide),{},base).loop_guide.needAsk,'why');
+// A chat saved while the old menu was on screen still works.
+turn={...turn,loop_guide:{...turn.loop_guide,mode:'offered',asked:null,needFocus:false,autoStarted:false,nextOfferAt:2}};
 // Typed consent must do exactly what the button does, including polite Thai replies.
 for (const consent of ['อยากสำรวจ', 'อยากสำรวจค่ะ', 'อยาก สำรวจ ครับ!', 'สำรวจเลย', 'ขอสำรวจ', 'พร้อมสำรวจ', 'ลองสำรวจดู', 'ไปขั้นตอนถัดไป', 'ได้เลย', 'โอเคค่ะ']) {
   const consentHistory = [...messages,u(consent)];

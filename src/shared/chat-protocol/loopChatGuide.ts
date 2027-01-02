@@ -67,6 +67,8 @@ export interface LoopChatGuide {
   needCluesDone?: NeedClue[];
   needAsk?: NeedClue | null;
   needAskHelped?: boolean;
+  /** The app began asking on its own, so someone who keeps telling the story is listened to instead. */
+  autoStarted?: boolean;
   /** The can / cannot control split was shown for this event; do not lecture with it twice. */
   controlSplitShown?: boolean;
 }
@@ -202,6 +204,10 @@ function validObservation(key: LoopChatField, value: string): boolean {
   return !/^(?:มัน)?(?:อัดแน่นในหัว|แน่นหน้าอก|ตึงที่ไหล่|จุกที่อก|หัวตื้อ)(?:ไปหมด|มาก|ๆ)?$/u.test(value.replace(/\s+/gu, '')) &&
     !/^(?:เอาแต่|ก็)?(?:ด่า|โทษ|ตำหนิ)ตัวเอง(?:มาก|ซ้ำ|ๆ)*$/u.test(value.replace(/\s+/gu, ''));
 }
+/** Being hurt is not a loop to practise on, so the app does not start its questions by itself. */
+const describesHarm = /(?:ตบ|ตี|ต่อย|เตะ|ทำร้าย|บีบคอ|ลวนลาม|ข่มขืน|ข่มขู่|ขู่)(?:เรา|ฉัน|ผม|หนู|กู|ร่างกาย)|(?:โดน|ถูก)(?:เขา|แฟน|ผัว|เมีย|สามี|พ่อ|แม่)?(?:ตบ|ตี|ต่อย|เตะ|ทำร้าย|บีบคอ|ลวนลาม|ข่มขืน|ขู่|บังคับ)/u;
+/** Good news needs company, not "what would you change?". */
+const goodNews = /(?:^|[^่])ดีใจ|(?:^|[^่])มีความสุข|ภูมิใจ|ตื่นเต้นมาก|โล่งใจ|สบายใจขึ้น/u;
 export function isChatWrapUpIntent(text: string): boolean {
   const input = text.normalize('NFC').trim().replace(/\s+/gu, '').replace(/[.!?…。！？]+$/u, '');
   // Only an explicit whole-message farewell ends a chat. Gratitude, negation,
@@ -246,7 +252,7 @@ function insistsOnOther(text: string): boolean {
   if (/[“”"'「」]|ไม่ต้อง|(?:เรา|ฉัน|ผม|หนู)(?:ก็|เอง)*ต้อง|(?:เขา|เค้า|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน)(?:ก็)?บอกว่า/u.test(t)) return false;
   // "He has to stop hitting me" is asking for safety, not refusing to look at one's own part.
   if (/ตี(?!หนึ่ง|สอง|สาม|สี่|ห้า|ความ)|ตบ|ต่อย|เตะ|ทุบ|ทำร้าย|ขู่|บังคับ|ลวนลาม|ข่มขืน|คุกคาม|สะกดรอย/u.test(t)) return false;
-  const act = '(?:ตอบ|ทำ|โทร|มา|ขอโทษ|บอก|พูด|อธิบาย|เข้าใจ|รับผิดชอบ|เปลี่ยน|ปรับ|ง้อ|รู้|ยอม(?!รับสภาพ|แพ้)|สารภาพ|หยุด|เลิก(?!งาน)|ฟัง|ชดใช้)';
+  const act = '(?:ตอบ|ทำ|โทร|มา|ขอโทษ|บอก|พูด|อธิบาย|เข้าใจ|รับผิดชอบ|เปลี่ยน|ปรับ|ง้อ|รู้|ยอม(?!รับสภาพ|แพ้)|สารภาพ|หยุด|เลิก(?!งาน)|ฟัง|ชดใช้|ซื้อ.{0,6}คืน|คืน|เลือก)';
   return new RegExp(`(?:เขา|เค้า|มัน|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน|พี่|น้อง|สามี|ภรรยา|ผัว|เมีย|ลูก)(?:นั่นแหละ|ต่างหาก|เอง|ก็|ควรจะ|ควร|จะ)*(?:ต้อง)${act}|ยังไงก็(?:ต้อง|ให้)(?:ให้)?(?:เขา|เค้า|แฟน)?${act}|${act}.{0,10}ให้ได้|ต้อง${act}(?:เดี๋ยวนี้|ตอนนี้|สิ|ดิ)|ทำไม(?:เขา|เค้า|แฟน|แม่|พ่อ|หัวหน้า|เพื่อน)(?:ถึง|แค่นี้|ก็)*(?:ไม่ยอม|ทำไม่ได้|ให้ไม่ได้)`, 'u').test(t);
 }
 /** The model naming the need before every question was asked, e.g. "สิ่งที่เธอต้องการจริงๆ คือ...". */
@@ -285,11 +291,11 @@ function requestsNeed(text: string): boolean {
 }
 function readNeedAnswer(text: string): 'yes' | 'no' | 'unsure' | 'words' {
   if (/^\s*(?:เออ+|อื+ม*|อือ+|ค่ะ|ครับ|จ้า)(?:\s*(?:ค่ะ|ครับ|นะ))?[.!…]*\s*$/u.test(text.normalize('NFC'))) return 'yes';
-  const t = text.normalize('NFC').trim().replace(/\s+/gu, '').replace(/[.!?…]+$/u, '').replace(/(?:นะ|ค่ะ|คะ|ครับ|จ้า|จ้ะ|อะ|อ่ะ)+$/u, '').replace(/^(?:เออ+|เอ้อ|อื+ม*|อือ+|อ๋อ|โอ้)(?=.)/u, '');
+  const t = text.normalize('NFC').trim().replace(/\s+/gu, '').replace(/[.!?…]+$/u, '').replace(/(?:นะ|ค่ะ|คะ|ครับ|จ้า|จ้ะ|อะ|อ่ะ)+$/u, '').replace(/^(?:เออ+|เอ้อ|อื้?ม*|อื+ม*|อือ+|อ๋อ|โอ้)(?=.)/u, '');
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่รู้|ไม่แน่ใจ|ไม่ชัด|บอกไม่ถูก|บอกไม่ได้|งง)/u.test(t)) return 'unsure';
   if (/^(?:ก็)?(?:ยัง)?(?:ไม่ตรง|ไม่ใช่|ไม่ใกล้|ไม่เชิง)(?:เลย|เท่าไหร่|เท่าไร|ทีเดียว|ซะทีเดียว|อันนี้|แบบนั้น|แบบนี้)*$/u.test(t)) return 'no';
   if (/แต่|มากกว่า|ไม่ใช่|ไม่ตรง/u.test(t)) return 'words';
-  return /^(?:ก็)?(?:น่าจะ|คง|อาจจะ|อาจ)?(?:ใช่|ตรง|ใกล้|ถูก|โดน|จริงด้วย|จริง$|อืม+ใช่|มั้ง$)/u.test(t) ? 'yes' : 'words';
+  return /^(?:ก็)?(?:น่าจะ|คง|อาจจะ|อาจ)?(?:ใช่|ตรง|ใกล้|ถูก|โดน|จริงด้วย|จริง$|อืม+ใช่|มั้ง$|(?:ก็)?(?:ประมาณ|ราวๆ|ทำนอง|แบบ)นั้น(?:แหละ|เลย|มั้ง)?$|เป๊ะ|เห็นด้วย)/u.test(t) ? 'yes' : 'words';
 }
 function readNeedCheck(value: unknown): NeedCheck | undefined {
   const raw = value as Partial<NeedCheck> | null;
@@ -297,7 +303,9 @@ function readNeedCheck(value: unknown): NeedCheck | undefined {
   const tried = Array.isArray(raw.tried) ? raw.tried.filter(t => typeof t === 'string').slice(0, MAX_NEED_GUESSES).map(t => t.slice(0, 80)) : [];
   return { status: raw.status!, need: raw.need.slice(0, 80), tried };
 }
-const wantsNeed = (need: string) => need.startsWith('การ') ? `ต้องการ “${need}”` : `ต้องการ${need}`;
+/** "อยาก…" phrases are in the person's own voice, so they stay inside quotes ("ใกล้กับเรา" means them, not the app). */
+const isSpokenNeed = (need: string) => need.startsWith('อยาก');
+const wantsNeed = (need: string) => isSpokenNeed(need) ? ` “${need}”` : need.startsWith('การ') ? `ต้องการ “${need}”` : `ต้องการ${need}`;
 function groundedClue(value: unknown, userTexts: string[]): string | null {
   const quote = typeof value === 'string' ? value.trim() : '';
   if (quote.length < 3 || quote.length > 300) return null;
@@ -322,7 +330,10 @@ function statedFear(userTexts: string[]): string | null {
 function readNeedGuess(value: unknown, userTexts: string[], tried: string[]): { need: string; because: string } | null {
   const raw = value as any;
   if (!raw || typeof raw !== 'object' || typeof raw.need !== 'string' || typeof raw.because !== 'string') return null;
-  const whole = raw.need.trim().replace(/^(?:ความต้องการ|ต้องการ|อยากได้|อยากมี|อยาก)/u, '').trim();
+  const cleaned = raw.need.trim().replace(/[“”"]/gu, '').replace(/^(?:ความต้องการ|ต้องการ)(?:ที่จะ)?/u, '').trim();
+  // Everyday wording ("อยากรู้สึกว่าลูกยังใกล้กับเราอยู่") is kept as said; only a bare "อยากได้ความ..." is trimmed.
+  const whole = /^อยาก(?:ได้|มี)(?=ความ|การ)/u.test(cleaned) ? cleaned.replace(/^อยาก(?:ได้|มี)/u, '') : cleaned;
+  const bare = whole.replace(/^อยาก/u, '');
   // One need at a time: "A and B" asks them to agree to two things at once.
   const first = whole.length > 24 ? whole.split(/\s*และ/u)[0].trim() : whole;
   // A bare "ความสัมพันธ์" or "ความหมาย" tells them nothing; keep the longer wording then.
@@ -331,7 +342,7 @@ function readNeedGuess(value: unknown, userTexts: string[], tried: string[]): { 
   if (need.length < 3 || need.length > 60 || because.length < 4 || because.length > 120) return null;
   if (/[?？]|ปม|บาดแผล|วัยเด็ก|ตอนเด็ก|ในอดีต|ขาดความรัก|เสมอมา|ตลอดชีวิต|ลึก\s*ๆ|จริง\s*ๆ/u.test(need)) return null;
   // Another person's behaviour is a wish about them, not the user's own need.
-  if (/^(?:ให้)?(?:เขา|เค้า|แฟน|แม่|พ่อ|เพื่อน|หัวหน้า|สามี|ภรรยา|ลูก|ทุกคน|คนอื่น)/u.test(need)) return null;
+  if (/^(?:ให้)?(?:เขา|เค้า|แฟน|แม่|พ่อ|เพื่อน|หัวหน้า|สามี|ภรรยา|ลูก|ทุกคน|คนอื่น)/u.test(bare)) return null;
   if (tried.some(t => t.includes(need) || need.includes(t))) return null;
   if (requestsNeed(because) || /^(?:อัน|ข้อ|แบบ)(?:แรก|หลัง|ที่|นี้|นั้น)/u.test(because)) return null;
   return userTexts.some(t => t.includes(because) && !isControlText(t) && !isHelpText(t)) ? { need, because } : null;
@@ -361,6 +372,7 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     needAsk: NEED_CLUES.includes(input.needAsk as NeedClue) ? input.needAsk : null,
     needAskHelped: input.needAskHelped === true,
     controlSplitShown: input.controlSplitShown === true,
+    autoStarted: input.autoStarted === true,
   };
   const userTexts = messages.filter(m => m.role === 'user').map(textOf);
   for (const key of LOOP_CHAT_FIELDS) {
@@ -400,7 +412,7 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     state.mode = 'listening'; state.asked = null; state.nextOfferAt = count + 3;
   }
   // "I only want to vent" is a choice already made: no menu, no advice, until they ask.
-  if (!control && /(?:อยาก|ขอ|แค่|มา)(?:แค่|มา)?ระบาย(?:เฉยๆ|อย่างเดียว|ก็พอ)|ระบาย.{0,12}ไม่ต้องแนะนำ/u.test(compact(latest))) state.preferListening = true;
+  if (!control && /(?:อยาก|ขอ|แค่|มา)(?:แค่|มา)?ระบาย(?:เฉยๆ|อย่างเดียว|ก็พอ)|(?:แค่|แต่)(?:อยาก|มา|ขอ)(?:มา)?ระบาย|ระบาย.{0,12}ไม่ต้อง(?:แนะนำ|ถาม)|(?:ไม่ต้อง|อย่าเพิ่ง)ถาม(?:อะไร|เยอะ|เรา)?(?:แล้ว|นะ|ได้ไหม)?$/u.test(compact(latest))) state.preferListening = true;
   const needRequested = !control && state.asked !== 'needs' && !state.needAsk && requestsNeed(latest);
   if (needRequested) {
     state.mode = 'guided'; state.preferListening = false; state.actionPlanning = false; state.asked = null;
@@ -551,7 +563,7 @@ Add these keys to the existing JSON response:
 "loopSummary": "at most one short plain Thai sentence to เธอ, the way a straight-talking friend would react to the latest answer, no question. Empty string if it would only repeat what they just said",
 "newLoopTopic": false,
 "guideSupport": {"needed": false, "message": ""}
-"guideQuestion": {"field": "the next missing field after your extraction, or null", "message": "ONE short concrete Thai question using the actual situation"}
+"guideQuestion": {"field": "the next missing field after your extraction, or null", "message": "ONE short concrete Thai question using the actual situation, under 80 characters, asked straight away without repeating their story first"}
 "needClues": {"why": {"quote":"exact user quote"}, "unmet": {"quote":"exact user quote"}, "fear": {"quote":"exact user quote"}}
 "needGuess": {"need": "", "because": ""}
 "actionGuidance": {"needed": false, "reflection": "", "options": [], "recommendation": "", "reason": "", "question": ""}
@@ -561,8 +573,8 @@ NEED CHECK. Need guesses allowed: ${!context.needGuessBlocked}. Current check: $
 Help the user see what they needed AT THAT MOMENT in this event. Listen first: take the feeling and thought from their story. Then, before any guess, the application asks one at a time: what they wanted the other person to do, or how they wanted things to be (loopTrace.needs), why (needClues.why), how they would feel if that did not happen (needClues.unmet), and what fear made the emotion build up (needClues.fear). This path is enough to reach the need; never go into childhood or past wounds. Clue just asked: ${context.state.needAsk || 'none'}. Clues so far: ${JSON.stringify(context.state.needClues || {})}.
 Fill needClues from ANY user message that already contains them so they are not asked twice. why is their reason for the wish. unmet is the feeling they expect if the wish is not met, not the feeling they already described about the event. fear is what they were afraid would happen or be true, not only the word กลัว. Exact user quotes only; leave absent if not said.
 Fill needGuess whenever guesses are allowed and several of feeling, thought, wish, why, unmet and fear are known, using all of them together. The application withholds it until every question has been answered or skipped. The application asks the questions and words the guess, so never state the need, ask about it, or ask these questions in loopSummary or assistantMessage. Until the application has made its guess, do not write ต้องการ, จริงๆ แล้ว, จริงๆ แค่ or ลึกๆ in loopSummary or assistantMessage, and never list possible needs in guideQuestion. Never use ครับ.
-Write needGuess.need in everyday words the person would say themselves, ideally under 30 characters, one need only. Not "ความมั่นคงทางอารมณ์และการได้รับการยอมรับ" but "คนที่อยู่ข้างเราแน่ๆ". Say what it is about: "ความสัมพันธ์", "ความหมาย" or "ความมั่นใจ" alone is too vague; write "รู้ว่าลูกยังใกล้กับเรา" or "ทำงานแล้วรู้สึกว่ามันคุ้ม" style wording.
-needGuess.need: ONE short Thai noun phrase (under 60 characters) for the need beneath the wish, not a strategy that depends on another person. "อยากให้เขาตอบแชต" is a wish; the need may be "ความชัดเจน" or "ความมั่นใจว่ายังสำคัญกับเขา". Other possible needs: การพัก, การถูกรับฟัง, การยอมรับในสิ่งที่ทำ, ความยุติธรรม, ความปลอดภัย, พื้นที่ของตัวเอง, การได้เลือกเอง, คนช่วยแบ่งเบา, ความใกล้ชิด. Choose from this user's words, not from this list by default.
+Write needGuess.need the way the person would say it to a friend, starting with "อยาก" and under 45 characters, one need only, in their own voice (เรา = them). Say what it is about. Good: "อยากรู้สึกว่าลูกยังใกล้กับเราอยู่", "อยากให้ตัวเองได้พักบ้าง", "อยากมั่นใจว่าเรายังสำคัญกับเขา", "อยากมีคนเห็นว่าเราตั้งใจ". Bad: "ความใกล้ชิดและการเชื่อมโยงกับลูก", "การยอมรับ", "ความมั่นใจ".
+It is the need beneath the wish, not a strategy that depends on another person: "อยากให้เขาตอบแชต" is a wish, "อยากมั่นใจว่าเรายังสำคัญกับเขา" is the need. Never start with "อยากให้เขา" or another person. Other possible needs: rest, being heard, being appreciated, fairness, safety, own space, having a choice, help with the load, closeness. Choose from this user's words, not from this list by default.
 needGuess.because: an EXACT contiguous quote from a USER message that supports the guess. No supporting quote means no guess. Never mention childhood, wounds, the past or a personality trait. If the last guess was rejected, offer a clearly different one based on what they said since; never repeat anything in "tried". If they corrected it in their own words, extract those words into loopTrace.needs instead.
 RESISTANCE. User is pushing back (dismissing, testing, mocking, refusing or blaming only others): ${context.resisting}. User puts it all on someone else: ${context.blamesOthers}.
 When pushing back is true: one or two short plain sentences. Answer what they actually said first, truthfully. Do not soothe, praise, apologise repeatedly, win the argument, or promise to be there. Do not agree with insults or verdicts about other people; you only know their side. At most one question, only if they left an opening; none if they refused one.
@@ -588,7 +600,7 @@ Examples of grounded conversational responses (adapt, do not copy their events i
 - USER: "น้อยใจนิดนึงมั้ง" -> Keep "อาจ/มั้ง/ยังไม่แน่ใจ"; do not conclude a definite emotion or its cause.
 Update a prior field when the user explicitly corrects it. Set newLoopTopic true only for an explicit switch to an unrelated event; do not mix it with the previous loop.
 When listening, respond with empathy and at most one natural question. When guided, provide a short reflection in loopSummary; the application appends ONE next question based on missing fields, so do not ask additional questions or offer an exercise. Speak naturally as เรา to เธอ, never refer to the person as ผู้ใช้ or report about them in the third person. Do not repeat the entire story after every answer. Never force completion. The user may vent, skip, or pause at any time. Never claim a loop was saved or rewards given.
-When enough context exists after two or three user messages, the application offers a choice to vent or explore. Do not replace that choice with a forced exercise.
+When enough context exists after two or three user messages, the application asks its next question by itself. Never ask whether they want to keep venting or to explore, and never force an exercise.
 Never ask the vent-versus-explore choice yourself; the application owns that invitation and its cooldown. If the user continues their story without choosing, keep listening.
 When guideSupport is needed, its message REPLACES the routine next-field question. Explain only the current field with one easier question; do not include a second question in loopSummary. Do not repeat the previous assistant message.
 A direct request such as “ต้องทำยังไง”, “ช่วยคิดทางออก”, “ขอคำแนะนำ”, or “เลือกให้หน่อย” takes precedence over routine guideSupport and the next Loop Trace question. Reflection alone is not enough for that turn.
@@ -646,6 +658,22 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       state.fields[key] = quote.trim();
     }
   }
+  // They are still telling the story rather than answering a question they did not ask for: go back to listening.
+  if (state.autoStarted) {
+    const openStory = state.mode === 'guided' && !context.control && !context.needAnswer && !context.helpRequested && !context.actionGuidanceRequested && !context.insists &&
+      (state.asked === 'emotion_or_body' || state.asked === 'needs') && !state.fields[state.asked] && !/อยาก/u.test(context.latest) &&
+      (state.asked === 'needs' && plainFeeling.test(context.latest) ? true : !plainFeeling.test(context.latest) && compact(context.latest).length >= 25);
+    if (openStory) {
+      state.mode = 'listening'; state.asked = null; state.needFocus = false; state.nextOfferAt = context.count + 2; supportField = null;
+    }
+    state.autoStarted = false;
+  } else if (state.mode === 'listening' && !state.preferListening && !state.needCheck && context.count >= state.nextOfferAt && !context.control && !context.deferOffer &&
+      !context.actionGuidanceRequested && !context.requestedExercise && !context.emotionCorrection && !context.storyCorrection && parsed?.guideSupport?.needed !== true && !/ใจดำ|ไร้หัวใจ/u.test(context.latest) &&
+      !newTopic && !isChatWrapUpIntent(context.latest) && !/^(?:โอเค\s*)?ขอบคุณ/u.test(context.latest) && !context.needGuessBlocked && !context.userTexts.some(t => describesHarm.test(compact(t))) && !(goodNews.test(compact(context.userTexts.slice(-2).join(' '))) && !/(?:เสียใจ|เศร้า|แย่|โกรธ|กลัว|เหนื่อย|น้อยใจ|กังวล)/u.test(context.latest)) &&
+      [state.fields.trigger, state.fields.facts].some(t => compact(t || '').length >= 8)) {
+    // Enough has been told. Ask the next question straight away; no "vent or explore?" menu in between.
+    state.mode = 'guided'; state.needFocus = true; state.autoStarted = true;
+  }
   // A plain "I wanted..." answers the wish question even if the model misses it.
   if (state.asked === 'needs' && state.mode === 'guided' && !context.control && !context.actionGuidanceRequested && !state.fields.needs && !isHelpText(context.latest) &&
       /^(?:ก็|แค่|เรา|ฉัน|ผม|หนู|\s)*อยาก(?:ให้|ได้|มี)/u.test(context.latest) && !/ไหม|อะไร|[?？]/u.test(context.latest)) {
@@ -680,6 +708,8 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     : soundsLikeInstruction(rawSummary) ? ''
     // Only the application may guess a need, and only after the questions.
     : !['confirmed', 'open'].includes(state.needCheck?.status || '') && statesNeed(rawSummary) ? '' : soundsLikeTherapist.test(rawSummary) ? '' : rawSummary);
+  // Ask straight away instead of repeating their answer first. People who told us about harm still get a gentle line.
+  const askPlainly = context.needGuessBlocked ? summary : '';
   let message = plainSpeech(turn.assistant_message);
   if (/[:：]\s*$/u.test(message)) {
     // The model promised a list and put it somewhere the person cannot see.
@@ -734,9 +764,10 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     if (ownNeed && context.needAnswer === 'words') state.fields.needs = ownNeed;
     if (context.needAnswer === 'yes') {
       const wish = state.fields.needs;
-      state.fields.needs = wish && !wish.includes(check.need) ? `${wish} (ต้องการ${check.need})` : wish || check.need;
+      state.fields.needs = wish && !wish.includes(check.need) ? `${wish} (${isSpokenNeed(check.need) ? '' : 'ต้องการ'}${check.need})` : wish || check.need;
       state.needCheck = { ...check, status: 'confirmed' };
-      needNote = `ตอนนั้นสิ่งที่เธอต้องการคือ${check.need}${/ๆ$/u.test(check.need) ? ' ' : ''}นะ`;
+      needNote = isSpokenNeed(check.need) ? `ตอนนั้นข้างในเธอ “${check.need}”`
+        : `ตอนนั้นสิ่งที่เธอต้องการคือ${check.need}${/ๆ$/u.test(check.need) ? ' ' : ''}นะ`;
     } else if (context.needAnswer === 'words' && ownNeed) {
       state.needCheck = { ...check, need: ownNeed.slice(0, 80), status: 'confirmed' };
       needNote = `ใช้คำของเธอเลยนะ “${ownNeed}”`;
@@ -810,18 +841,13 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     // The useful explanation may be in the support field even outside guided mode.
     message = parsed.guideSupport.message.trim();
     replies = [];
-  } else if (state.mode === 'listening' && !state.preferListening && context.count >= state.nextOfferAt &&
-      (state.fields.trigger || state.fields.emotion_or_body) && !context.control && !context.deferOffer) {
-    state.mode = 'offered';
-    message = [summary || 'เราเริ่มเห็นประเด็นจากที่เธอเล่าแล้วนะ', 'ตอนนี้อยากระบายต่อ หรือค่อย ๆ สำรวจเรื่องนี้ไปด้วยกันทีละส่วน?'].join('\n\n');
-    replies = [LOOP_CHAT_VENT, LOOP_CHAT_START, LOOP_CHAT_NEED];
   } else if (splitDue) {
     state.controlSplitShown = true; state.needFocus = false; state.needAsk = null; state.asked = null; state.mode = 'review';
     message = [
       summary || 'เธออยากให้เขาทำแบบนั้นมากจริงๆ',
       // Principle first, then examples. Emotions are not listed as controllable: only what we do with them is.
       'บนโลกนี้มีทั้งสิ่งที่เราคุมได้ และสิ่งที่เราคุมไม่ได้\n• สิ่งที่คุมไม่ได้คือคนอื่น เขาจะคิด รู้สึก หรือทำอะไร เป็นของเขา\n• สิ่งที่คุมได้คือตัวเราเอง เช่น จะพูดยังไง จะรอแค่ไหน จะทำอะไรต่อ',
-      'คนที่จะรับผิดชอบชีวิตของเธอก็มีแค่เธอเอง เพราะงั้นเลือกดีๆ',
+      'ถ้าอยากเปลี่ยนคนอื่น เราก็ต้องเปลี่ยนตัวเองให้ได้ก่อน',
       'ในส่วนที่คุมได้ เธอจะเริ่มจากอันไหน?',
     ].join('\n\n');
     replies = [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE];
@@ -831,7 +857,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     replies = [LOOP_CHAT_TALK, LOOP_CHAT_NEXT_TIME, LOOP_CHAT_SELF_CARE];
   } else if (clueDue) {
     const reflection = context.control === 'start' ? 'ได้เลย เราค่อย ๆ ดูไปด้วยกัน ตอบเท่าที่พร้อมก็พอนะ'
-      : context.control === 'skip' ? 'ข้ามไว้ก่อนได้เลยนะ' : clueNote || summary;
+      : context.control === 'skip' ? 'ข้ามไว้ก่อนได้เลยนะ' : clueNote || askPlainly;
     message = clueHelpDue ? clueHelp[clueDue][personIndex] : [reflection, clueQuestions[clueDue][personIndex]].filter(Boolean).join('\n\n');
     state.asked = null;
     state.needAsk = clueDue;
@@ -880,7 +906,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       const vagueNeedsQuestion = supportField === 'needs' && /ลึก\s*ๆ|ผลลัพธ์|อยากให้ตัวเองรู้สึก|อยากให้.*ออกมาเป็น/u.test(personalized);
       const invisibleOptions = /(?:สองทาง|สองตัวเลือก|ตัวเลือกเหล่านี้|ทางเลือกต่อไปนี้)/u.test(personalized) && !/เช่น|ทางแรก|ทางที่หนึ่ง|1[.)]|หรือ/u.test(personalized);
       message = attempts >= 3
-        ? 'ยังหาคำตอบไม่ได้ก็ไม่เป็นไรนะ ไม่ต้องฝืนให้ครบ เราพักข้อนี้ไว้และเก็บสิ่งที่คุยแล้วได้ เธออยากระบายต่อหรือข้ามข้อนี้ไปก่อน?'
+        ? 'ยังหาคำตอบไม่ได้ก็ไม่เป็นไรนะ ไม่ต้องฝืนให้ครบ เราพักข้อนี้ไว้และเก็บสิ่งที่คุยแล้วได้'
         : personalized && personalized.length <= 900 && personalized !== context.lastAssistantText && !vagueNeedsQuestion && !invisibleOptions && !personalized.includes(questions[supportField])
           ? personalized : helpText[supportField][attempts - 1];
       replies = attempts >= 3 ? [LOOP_CHAT_SKIP, LOOP_CHAT_VENT]
@@ -889,14 +915,14 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     } else if (missing) {
       const reflection = context.control === 'start'
         ? 'ได้เลย เราค่อย ๆ ดูไปด้วยกัน ตอบเท่าที่พร้อมก็พอนะ'
-        : context.control === 'skip' ? 'ข้ามไว้ก่อนได้เลยนะ' : needNote || clueNote || summary;
+        : context.control === 'skip' ? 'ข้ามไว้ก่อนได้เลยนะ' : needNote || clueNote || askPlainly;
       const tailored = parsed?.guideQuestion;
       const abstractNeeds = missing === 'needs' && (/ผลลัพธ์|อยากให้ตัวเองรู้สึก/u.test(tailored?.message || '') || statesNeed(tailored?.message || '') || listsNeeds(tailored?.message || ''));
       const disputingFacts = missing === 'facts' && /ยังใส่ใจ|ยังแคร์|ยังต้องการ|ต้องการเราอยู่|ห่วงใย|หลักฐาน.*(?:หักล้าง|โต้แย้ง)|ในอดีต/u.test(tailored?.message || '');
       // Reflection is about what was noticed in chat, not another task or an action assumed completed.
       const question = missing !== 'reflection' && missing !== 'facts' && !(missing === 'needs' && context.needGuessBlocked) && tailored?.field === missing && typeof tailored.message === 'string' &&
         !abstractNeeds && !disputingFacts &&
-        tailored.message.trim().length >= 10 && tailored.message.length <= 500 && tailored.message.trim() !== context.lastAssistantText
+        tailored.message.trim().length >= 10 && tailored.message.length <= (state.needFocus && !context.needGuessBlocked ? 90 : 500) && tailored.message.trim() !== context.lastAssistantText
           ? tailored.message.trim() : missing === 'needs' && personIndex === 0 && !context.needGuessBlocked ? WISH_QUESTION : missing === 'emotion_or_body' && state.needFocus ? FEELING_QUESTION : questions[missing];
       message = [reflection, question].filter(Boolean).join('\n\n');
       replies = missing === 'options' || missing === 'micro_action'
