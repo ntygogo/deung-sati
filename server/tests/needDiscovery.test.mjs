@@ -276,6 +276,17 @@ for (const [story, last, asks] of [
   const t = c.say(last);
   assert.equal(t.loop_guide.mode, asks ? 'guided' : 'listening', `${story} / ${last}`); assert.doesNotMatch(t.assistant_message, /ระบายต่อ/);
 }
+{ // Short lines that carry on the story are neither a feeling nor "I don't know".
+  const c = chat(); const story = 'ลูกค้าสั่งเค้กสามปอนด์แล้วยกเลิกตอนเช้า';
+  c.say(story, { loopTrace: { trigger: { quote: story } } });
+  assert.equal(c.say('เค้กทำเสร็จแล้วด้วย').loop_guide.asked, 'emotion_or_body');
+  for (const text of ['โทรไปเขาก็ไม่รับ', 'สามีบอกว่าก็ช่างมัน']) { const t = c.say(text, { guideSupport: { needed: true } }); assert.equal(t.loop_guide.mode, 'listening', text); assert.equal(t.loop_guide.fields.emotion_or_body, undefined, text); }
+  assert.equal(c.say('เสียใจ', { loopTrace: { emotion_or_body: { quote: 'เสียใจ' } } }).loop_guide.asked, 'needs');
+  const heard = c.say('พูดง่ายจัง'); assert.equal(heard.loop_guide.mode, 'listening'); assert.deepEqual(heard.loop_guide.skipped, []);
+  const d = chat(); d.say(story, { loopTrace: { trigger: { quote: story } } }); d.say('เค้กทำเสร็จแล้วด้วย');
+  assert.equal(d.say('จุกๆ').loop_guide.fields.emotion_or_body, 'จุกๆ');
+  assert.equal(d.say('ไม่รู้เหมือนกัน').loop_guide.mode, 'guided', 'not knowing still gets help');
+}
 { // "Just venting" holds on the following turns too.
   const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); c.say('แค่อยากระบาย');
   for (const text of ['แม่งเอ๊ย', 'เหนื่อยมากเลยวันนี้', 'เบื่อไปหมด']) assert.equal(c.say(text).loop_guide.mode, 'listening', text);

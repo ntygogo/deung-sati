@@ -219,7 +219,9 @@ const emotionWords = '(?:โกรธ|หงุดหงิด|รำคาญ|�
 /** Everyday words people answer with when asked how it felt. */
 const plainFeeling = new RegExp(`${emotionWords}|โมโห|เหนื่อย|จุก|เจ็บ|ท้อ|เครียด|ผิดหวัง|รู้สึกผิด|ใจสั่น|มือสั่น|หนักหัว|เบื่อ|เซ็ง|เกลียด|ห่วง|แฟบ|ชา(?:ไป|ๆ|$)`, 'u');
 /** A few words given straight after "how did it feel" are the answer, even a word we do not list ("เหงา", "โหวงๆ"). */
-const shortFeeling = (text: string) => text.trim().length >= 2 && text.trim().length <= 20 &&
+/** "เขาก็ไม่รับ", "แม่บอกว่าช่างมัน": what someone did, not how it felt. */
+const tellsEvent = (text: string) => /โทร|บอกว่า|พูดว่า|ถามว่า|^(?:แล้ว|พอ|ตอน)|(?:เขา|เค้า|มัน|แฟน|ผัว|เมีย|สามี|ภรรยา|พ่อ|แม่|ลูก|เพื่อน|หัวหน้า|ลูกค้า)(?:ก็)?(?:ไม่)?(?:รับ|ตอบ|มา|ไป|บอก|พูด|ทำ|เงียบ|เดิน|ส่ง|ทัก|ด่า|ว่า)/u.test(text.trim());
+const shortFeeling = (text: string) => !tellsEvent(text) && text.trim().length >= 2 && text.trim().length <= 20 &&
   !/ไม่รู้|ไม่แน่ใจ|ไม่อยาก|ไม่เอา|ไม่บอก|ไม่ตอบ|บอกไม่|อธิบายไม่|บอกไปแล้ว|นึกไม่|คิดไม่|ช่วย|หยุด|พอ(?:แล้ว|ก่อน)|ข้าม|ไหม|อะไร|ทำไม|ยังไง|^(?:ใช่|เออ|อือ|อืม|ครับ|ค่ะ|โอเค|ok|ได้|ไม่|ไม่ใช่|ไม่มี|มั้ง|ตาย|\d+)$/iu.test(text.trim());
 function correctsEmotion(text: string): boolean {
   const t = text.replace(/[“”"'「」]/gu, '');
@@ -270,7 +272,10 @@ function putsAllOnOthers(text: string): boolean {
 }
 /** Dismissing, testing or mocking the app. Normal, not a problem to fix; it only changes how we answer. */
 function pushesBack(text: string): boolean {
-  return refusesQuestions(text) || putsAllOnOthers(text) || /ไร้สาระ|ช่วยอะไรไม่ได้|(?:จะ)?ช่วยอะไรได้|มั่ว|หลอก(?:เอา|ลวง)|พิสูจน์(?:มา|สิ)|ไม่เชื่อ(?:หรอก|อยู่ดี|แอป|AI)|แล้วไง(?:ต่อ)?|ช่างมัน|(?:ไม่ต้อง|อย่า)(?:มา)?สอน|รู้(?:อยู่แล้ว|หมดแล้ว|ทุกอย่าง)|(?:อ่าน|ลอง)มาหมด|พูดตามบท|บอกอะไรที่.{0,10}ไม่รู้/iu.test(compact(text));
+  if (refusesQuestions(text) || putsAllOnOthers(text)) return true;
+  // "My husband said never mind" is his line, not theirs.
+  const own = text.replace(/(?:เขา|เค้า|มัน|แฟน|ผัว|เมีย|สามี|ภรรยา|พ่อ|แม่|ลูก|เพื่อน|หัวหน้า)(?:ก็)?(?:บอก|พูด)(?:แค่)?ว่า.*$/u, '');
+  return /ไร้สาระ|ช่วยอะไรไม่ได้|(?:จะ)?ช่วยอะไรได้|มั่ว|หลอก(?:เอา|ลวง)|พิสูจน์(?:มา|สิ)|ไม่เชื่อ(?:หรอก|อยู่ดี|แอป|AI)|แล้วไง(?:ต่อ)?|ช่างมัน|(?:ไม่ต้อง|อย่า)(?:มา)?สอน|รู้(?:อยู่แล้ว|หมดแล้ว|ทุกอย่าง)|(?:อ่าน|ลอง)มาหมด|พูดตามบท|บอกอะไรที่.{0,10}ไม่รู้/iu.test(compact(own));
 }
 /** Asking where the chat goes gets a plain answer from us, not from the model. Keep in step with PrivacyPolicy.tsx. */
 function asksAboutData(text: string): boolean {
@@ -661,12 +666,14 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
   // They are still telling the story rather than answering a question they did not ask for: go back to listening.
   if (state.autoStarted) {
     const openStory = state.mode === 'guided' && !context.control && !context.needAnswer && !context.helpRequested && !context.actionGuidanceRequested && !context.insists &&
-      (state.asked === 'emotion_or_body' || state.asked === 'needs') && !state.fields[state.asked] && !/อยาก/u.test(context.latest) &&
-      (state.asked === 'needs' && plainFeeling.test(context.latest) ? true : !plainFeeling.test(context.latest) && compact(context.latest).length >= 25);
+      (state.asked === 'emotion_or_body' || state.asked === 'needs') && !state.fields[state.asked] &&
+      !/อยาก|^(?:ก็|แค่)*(?:ให้|น่าจะ|ควร|ต้อง)|^(?:ก็|ยัง)*ไม่(?:รู้|แน่ใจ|มี)|บอกไม่ถูก|[?？]/u.test(context.latest) &&
+      (state.asked === 'needs' || (!plainFeeling.test(context.latest) && !shortFeeling(context.latest)));
     if (openStory) {
       state.mode = 'listening'; state.asked = null; state.needFocus = false; state.nextOfferAt = context.count + 2; supportField = null;
     }
-    state.autoStarted = false;
+    // Until the wish is answered, they have not really joined the questions yet.
+    if (openStory || state.fields.needs || state.mode !== 'guided' || (context.control && context.control !== 'skip')) state.autoStarted = false;
   } else if (state.mode === 'listening' && !state.preferListening && !state.needCheck && context.count >= state.nextOfferAt && !context.control && !context.deferOffer &&
       !context.actionGuidanceRequested && !context.requestedExercise && !context.emotionCorrection && !context.storyCorrection && parsed?.guideSupport?.needed !== true && !/ใจดำ|ไร้หัวใจ/u.test(context.latest) &&
       !newTopic && !isChatWrapUpIntent(context.latest) && !/^(?:โอเค\s*)?ขอบคุณ/u.test(context.latest) && !context.needGuessBlocked && !context.userTexts.some(t => describesHarm.test(compact(t))) && !(goodNews.test(compact(context.userTexts.slice(-2).join(' '))) && !/(?:เสียใจ|เศร้า|แย่|โกรธ|กลัว|เหนื่อย|น้อยใจ|กังวล)/u.test(context.latest)) &&
