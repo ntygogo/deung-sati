@@ -31,6 +31,7 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [help, setHelp] = useState('');
+  const [helpFrom, setHelpFrom] = useState<'ask' | 'edit'>('ask');
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -55,7 +56,7 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
   function safe(...texts: Array<string | undefined>) {
     for (const text of texts) {
       const risk = text ? mapRisk(text) : null;
-      if (risk) { setHelp(safetyReply(risk, text).text); setView('help'); return false; }
+      if (risk) { setHelp(safetyReply(risk, text).text); setHelpFrom(view === 'edit' ? 'edit' : 'ask'); setView('help'); return false; }
     }
     return true;
   }
@@ -105,6 +106,7 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
     </form>}
     {view === 'map' && <>
       <LoopMapPicture answers={answers}/>
+      {LOOP_MAP_KEYS.some(k => (answers[k]?.length || 0) > 45) && <p className="loop-map-small">คำที่ยาวจะถูกย่อในภาพ อ่านเต็มได้ตรง “แก้คำในภาพ”</p>}
       <p>เส้นประคือผลที่ย้อนกลับไปย้ำกฎเดิม พอเห็นวงนี้บ่อยๆ เธอจะค่อยๆ รู้ตัวทันขึ้น ตอนแรกเห็นทีหลังก็นับ</p>
       <div className="loop-map-row">
         <button type="button" onClick={() => { setNote(''); setView('edit'); }}>แก้คำในภาพ</button>
@@ -126,8 +128,9 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
       {help.split('\n').filter(Boolean).map((line, i) => <p key={i}>{line}</p>)}
       <div className="loop-map-row"><a href="tel:1323">โทร 1323 สุขภาพจิต</a><a href="tel:1300">โทร 1300 ถูกทำร้าย</a><a href="tel:191">โทร 191 เหตุด่วน</a><a href="tel:1669">โทร 1669 ฉุกเฉิน</a></div>
       <p>ข้อนี้เราไม่เอาไปใส่ในภาพนะ กลับไปคุยกันต่อในแชตได้</p>
-      <div className="loop-map-row"><button type="button" className="main" onClick={onClose}>กลับไปที่แชต</button></div>
+      <div className="loop-map-row"><button type="button" className="main" onClick={onClose}>กลับไปที่แชต</button><button type="button" onClick={() => setView(helpFrom)}>ไม่ใช่เรื่องนี้ ขอแก้คำ</button></div>
     </div>}
+    {view !== 'help' && view !== 'loading' && <p className="loop-map-small loop-map-help">ถ้ามีใครทำร้ายเธอ หรือเธอไม่อยากมีชีวิตอยู่ เรื่องนี้ไม่ต้องทำเป็นภาพ โทร <a href="tel:1300">1300</a> หรือ <a href="tel:1323">1323</a> ได้ 24 ชม. เหตุด่วนโทร <a href="tel:191">191</a></p>}
     {note && <p role="status" className="loop-map-note" ref={el => el?.scrollIntoView({ block: 'nearest' })}>{note}</p>}
   </dialog>;
 }

@@ -15,13 +15,19 @@ assert.equal(canOfferLoopMap(say('แม่บอกว่างานแค่�
 assert.equal(canOfferLoopMap(say('แม่บอกว่างานแค่นี้เหนื่อยเหรอ', 'น้อยใจ แน่นหน้าอก'), guide('confirmed')), true);
 for (const risky of ['ไม่อยากมีชีวิตอยู่แล้ว', 'แฟนผลักเราล้ม', 'โดนพ่อตีตอนเด็ก', 'เขาถือมีดมาหน้าบ้าน', 'กินยาไปทั้งแผง'])
   assert.equal(canOfferLoopMap(say(risky, 'แต่ช่างมันเถอะ'), guide('confirmed')), false, risky);
-for (const risky of ['อยากตาย', 'โดนครูตบหน้าห้อง', 'ถูกลวนลาม']) assert.ok(mapRisk(risky), risky);
-for (const plain of ['เงียบใส่ เดินออกมา', 'แน่นหน้าอก น้อยใจ', 'เราต้องเก่ง ห้ามแพ้', 'ที่บ้าน', 'แม่ไม่ค่อยชม']) assert.equal(mapRisk(plain), null, plain);
+assert.equal(canOfferLoopMap([...say('แม่เอาน้ำร้อนสาด'), { role: 'ai', text: 'x', structuredTurn: { safety_state: 'concern' } }], guide('confirmed')), false);
+for (const risky of ['อยากตาย', 'โดนครูตบหน้าห้อง', 'ถูกลวนลาม', 'ตอนเด็กทำของแตกแล้วพ่อเอาเข็มขัดฟาด', 'เขาปาจานใส่เรา', 'พ่อเมาแล้วอาละวาด', 'เอาคัตเตอร์กรีดข้อมือ', 'ตบหน้าตัวเอง']) assert.ok(mapRisk(risky), risky);
+for (const plain of ['เงียบใส่ เดินออกมา', 'แน่นหน้าอก น้อยใจ', 'เราต้องเก่ง ห้ามแพ้', 'ที่บ้าน', 'แม่ไม่ค่อยชม', 'เขาปากเสียใส่เรา', 'โดนตีความผิด', 'กลับมาตีสาม', 'ปิดประตูใส่หน้าเขา']) assert.equal(mapRisk(plain), null, plain);
 
 // 2. Only the person's own words; what was not answered stays empty.
 assert.deepEqual(mapFromGuide(guide('confirmed')), { event: 'แม่บอกว่างานแค่นี้เหนื่อยเหรอ', feel: 'น้อยใจ แน่นหน้าอก', need: 'มีคนเห็นความพยายาม' });
 assert.equal(mapFromGuide(guide('open')).need, 'อยากให้เห็นว่าเราพยายาม');
 assert.deepEqual(cleanLoopMap({ act: ' เงียบ ', other: 'x', past: 3, story: '' }), { act: 'เงียบ' });
+
+const acted = { ...guide('confirmed'), fields: { trigger: 'ทะเลาะเรื่องล้างจาน', automatic_story: 'เพราะบ้านก็ของเราสองคน', micro_action: 'ปิดประตูแล้วออกไปเดิน' }, needClues: { why: 'เพราะบ้านก็ของเราสองคน', fear: 'กลัวต้องแบกคนเดียว' } };
+const told = [{ role: 'user', text: 'ปิดประตูแล้วออกไปเดิน' }, { role: 'ai', text: 'ok', structuredTurn: { loop_guide: guide('confirmed') } }];
+assert.deepEqual([mapFromGuide(acted, told).act, mapFromGuide(acted, told).fresh, mapFromGuide(acted, told).story], ['ปิดประตูแล้วออกไปเดิน', undefined, 'กลัวต้องแบกคนเดียว']);
+assert.equal(mapFromGuide(acted, [...told, { role: 'user', text: 'ปิดประตูแล้วออกไปเดิน' }]).fresh, 'ปิดประตูแล้วออกไปเดิน');
 
 // 3. Saved per account: overwrite, isolation, validation, export, delete with the account.
 await runMigrations();

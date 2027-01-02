@@ -1985,7 +1985,7 @@ function ChatScreen({
         {offerLoopMap && !messages[messages.length - 1]?.isStreaming && (
           <button type="button" className="loop-map-open" onClick={() => setShowLoopMap(true)}>ดูวงจรของเรื่องนี้เป็นภาพ</button>
         )}
-        {showLoopMap && <LoopMap conversationId={conversationId} start={mapFromGuide(activeLoopGuide)} canSave={!isGuest} onClose={() => setShowLoopMap(false)} />}
+        {showLoopMap && <LoopMap conversationId={conversationId} start={mapFromGuide(activeLoopGuide, messages)} canSave={!isGuest} onClose={() => setShowLoopMap(false)} />}
       </div>
 
       <form className="composer" onSubmit={handleFormSubmit}>

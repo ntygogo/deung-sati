@@ -32,3 +32,5 @@
 .loop-map-node.need b{color:#4a2b12}
 .loop-map-node.exit{padding:.5em .7em;border:2px dashed #ffd88f;border-radius:14px}
 .loop-map-open{display:block;margin:12px auto;padding:10px 20px;min-height:44px;border:0;border-radius:22px;background:#4b2c5a;color:#fff1df;font:600 15px/1.5 var(--font-family);cursor:pointer}
+.loop-map-dialog .loop-map-help{margin-top:22px;padding-top:12px;border-top:1px solid #5d4c83}
+.loop-map-dialog .loop-map-help a{min-height:0;padding:2px 4px;border:0;border-radius:4px;color:#ffd88f;font:inherit;font-weight:700;text-decoration:underline}
