@@ -220,8 +220,8 @@ const emotionWords = '(?:โกรธ|หงุดหงิด|รำคาญ|�
 const plainFeeling = new RegExp(`${emotionWords}|โมโห|เหนื่อย|จุก|เจ็บ|ท้อ|เครียด|ผิดหวัง|รู้สึกผิด|ใจสั่น|มือสั่น|หนักหัว|เบื่อ|เซ็ง|เกลียด|ห่วง|แฟบ|ชา(?:ไป|ๆ|$)`, 'u');
 /** A few words given straight after "how did it feel" are the answer, even a word we do not list ("เหงา", "โหวงๆ"). */
 /** "เขาก็ไม่รับ", "แม่บอกว่าช่างมัน": what someone did, not how it felt. */
-const tellsEvent = (text: string) => /โทร|บอกว่า|พูดว่า|ถามว่า|^(?:แล้ว|พอ|ตอน)|(?:เขา|เค้า|มัน|แฟน|ผัว|เมีย|สามี|ภรรยา|พ่อ|แม่|ลูก|เพื่อน|หัวหน้า|ลูกค้า)(?:ก็)?(?:ไม่)?(?:รับ|ตอบ|มา|ไป|บอก|พูด|ทำ|เงียบ|เดิน|ส่ง|ทัก|ด่า|ว่า)/u.test(text.trim());
-const shortFeeling = (text: string) => !tellsEvent(text) && text.trim().length >= 2 && text.trim().length <= 20 &&
+const tellsEvent = (text: string) => /โทร|บอกว่า|พูดว่า|ถามว่า|^(?:แล้ว|พอ|ตอน)|วันนี้|เมื่อ(?:วาน|เช้า|คืน|กี้)|ตอน(?:เช้า|เย็น|ดึก)|(?:ไว้|ไป|มา)แล้ว|อีก(?:แล้ว)?$|(?:เขา|เค้า|มัน|แฟน|ผัว|เมีย|สามี|ภรรยา|พ่อ|แม่|ลูก|เพื่อน|หัวหน้า|ลูกค้า)(?:ก็)?(?:ไม่)?(?:รับ|ตอบ|มา|ไป|บอก|พูด|ทำ|เงียบ|เดิน|ส่ง|ทัก|ด่า|ว่า)/u.test(text.trim());
+const shortFeeling = (text: string) => !tellsEvent(text) && text.trim().length >= 2 && text.trim().length <= 14 &&
   !/ไม่รู้|ไม่แน่ใจ|ไม่อยาก|ไม่เอา|ไม่บอก|ไม่ตอบ|บอกไม่|อธิบายไม่|บอกไปแล้ว|นึกไม่|คิดไม่|ช่วย|หยุด|พอ(?:แล้ว|ก่อน)|ข้าม|ไหม|อะไร|ทำไม|ยังไง|^(?:ใช่|เออ|อือ|อืม|ครับ|ค่ะ|โอเค|ok|ได้|ไม่|ไม่ใช่|ไม่มี|มั้ง|ตาย|\d+)$/iu.test(text.trim());
 function correctsEmotion(text: string): boolean {
   const t = text.replace(/[“”"'「」]/gu, '');
@@ -665,6 +665,9 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
   }
   // They are still telling the story rather than answering a question they did not ask for: go back to listening.
   if (state.autoStarted) {
+    // The model sometimes files the next line of the story as their wish.
+    const wish = state.fields.needs;
+    if (wish && state.asked === 'needs' && !context.state.fields.needs && context.latest.includes(wish) && !/อยาก|ให้|ขอ|น่าจะ|ควร|ต้อง|ต้องการ/u.test(wish) && (tellsEvent(wish) || compact(wish).length > 14)) delete state.fields.needs;
     const openStory = state.mode === 'guided' && !context.control && !context.needAnswer && !context.helpRequested && !context.actionGuidanceRequested && !context.insists &&
       (state.asked === 'emotion_or_body' || state.asked === 'needs') && !state.fields[state.asked] &&
       !/อยาก|^(?:ก็|แค่)*(?:ให้|น่าจะ|ควร|ต้อง)|^(?:ก็|ยัง)*ไม่(?:รู้|แน่ใจ|มี)|บอกไม่ถูก|[?？]/u.test(context.latest) &&
