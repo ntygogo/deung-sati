@@ -1,6 +1,7 @@
 import { settleChat } from '../../server/services/chatQuota.js';
 import { recordAiUsage } from '../../server/services/aiUsage.js';
 import { requireBetaTrial } from '../../server/services/betaTrial.js';
+import { supportTurn } from '../../server/services/supportChat.js';
 import { requireAuth } from '../../server/middleware/auth.js';
 import { pastLoopInstruction } from '../../src/shared/conversation.js';
 type VercelRequest = any;
@@ -9,8 +10,7 @@ import { GoogleGenAI } from '@google/genai';
 import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatContext } from '../../src/shared/chat-protocol/loopChatGuide.js';
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
-  detectChatSafetyRisk,
-  safetyReply,
+  planSupport,
   type ChatEngineTurnResponse,
   type SafetyState,
   type ConversationMode,
@@ -154,35 +154,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     'X-Accel-Buffering': 'no',
   });
 
-  const userMsgs = messages.filter((m: any) => m.role === 'user');
-  const latestUser = (userMsgs[userMsgs.length - 1]?.content || userMsgs[userMsgs.length - 1]?.text || '').trim();
-
-  // Priority 0: Safety & Crisis Gate
-  const risk = detectChatSafetyRisk(messages);
-  if (risk) {
-    const { text: crisisText, quickReplies } = safetyReply(risk, latestUser);
-    const crisisTurn: ChatEngineTurnResponse = {
-      assistant_message: crisisText,
-      safety_state: 'crisis',
-      mode: 'HOLD',
-      capacity: 'low',
-      user_intent: 'vent',
-      stage: 1,
-      intensity: 10,
-      readiness: 'story',
-      recommended_exercise: null,
-      quick_replies: quickReplies,
-      loop_guide: loopContext.state,
-      suggested_intervention: 'ground',
-    };
-
-    await settleChat(res.locals.chatReservation, false);
+  // Priority 0: safety, staying with someone after a crisis, and questions about life
+  const plan = planSupport(messages);
+  const supportReply = plan ? await supportTurn(plan, messages, req.userId, loopContext.state) : null;
+  if (plan && supportReply) {
+    const text = supportReply.assistant_message;
+    const risk = plan.kind === 'fixed' ? plan.risk : 'crisis';
+    // A continued talk about life is an ordinary message; the rest never uses up the quota.
+    await settleChat(res.locals.chatReservation, plan.kind === 'life_talk');
     res.locals.chatReservation = undefined;
-    res.write(`event: safety\ndata: ${JSON.stringify({ mode: 'protect', risk_type: [risk === 'violence' ? 'domestic_violence' : risk === 'unclear' ? 'crisis' : risk] })}\n\n`);
-    res.write(`event: assistant_token\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
-    res.write(`event: chunk\ndata: ${JSON.stringify({ text: crisisText, requestId })}\n\n`);
-    res.write(`event: assistant_meta\ndata: ${JSON.stringify(crisisTurn)}\n\n`);
-    res.write(`event: done\ndata: ${JSON.stringify({ fullText: crisisText, source: 'gemini', structuredTurn: crisisTurn, options: crisisTurn.quick_replies })}\n\n`);
+    res.write(`event: safety\ndata: ${JSON.stringify(supportReply.safety_state === 'crisis'
+      ? { mode: 'protect', risk_type: [risk === 'violence' ? 'domestic_violence' : risk === 'unclear' ? 'crisis' : risk] } : { mode: 'normal' })}\n\n`);
+    res.write(`event: assistant_token\ndata: ${JSON.stringify({ text, requestId })}\n\n`);
+    res.write(`event: chunk\ndata: ${JSON.stringify({ text, requestId })}\n\n`);
+    res.write(`event: assistant_meta\ndata: ${JSON.stringify(supportReply)}\n\n`);
+    res.write(`event: done\ndata: ${JSON.stringify({ requestId, fullText: text, source: 'gemini', structuredTurn: supportReply, options: supportReply.quick_replies })}\n\n`);
     return res.end();
   }
 

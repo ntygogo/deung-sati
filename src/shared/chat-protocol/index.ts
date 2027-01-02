@@ -14,6 +14,7 @@ export * from './interventionRules.js';
 export * from './toneRules.js';
 export * from './consentRules.js';
 export * from './safetyRules.js';
+export * from './supportMode.js';
 export * from './chipLabels.js';
 export * from './stageDefinitions.js';
 export * from './stageCriteria.js';

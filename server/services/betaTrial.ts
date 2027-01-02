@@ -1,5 +1,5 @@
 import { billingMode } from './billingConfig.js';
-import { detectChatSafetyRisk } from '../../src/shared/chat-protocol/safetyRules.js';
+import { planSupport } from '../../src/shared/chat-protocol/supportMode.js';
 import { boundChatInput, quotaStatus, reserveChat, QuotaError } from './chatQuota.js';
 import { paidCoverage } from './billing.js';
 import { db } from '../db/database.js';
@@ -50,7 +50,9 @@ export async function chatAccessStatus(userId: string, start = false, now = Date
 function isCrisisRequest(body: any): boolean {
   const last = Array.isArray(body?.messages) ? body.messages[body.messages.length - 1] : undefined;
   const lastText = last?.content ?? last?.text;
-  return last?.role === 'user' && typeof lastText === 'string' && !!detectChatSafetyRisk(body.messages);
+  if (last?.role !== 'user' || typeof lastText !== 'string') return false;
+  const plan = planSupport(body.messages);
+  return plan?.kind === 'fixed' || plan?.kind === 'support';
 }
 export async function requireBetaTrial(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (!CHAT_ONLY_BETA) {
@@ -59,8 +61,8 @@ export async function requireBetaTrial(req: AuthenticatedRequest, res: Response,
   }
   if (!req.userId) { res.status(401).json({error:'กรุณาเข้าสู่ระบบก่อน'}); return; }
   if (!Array.isArray(req.body?.messages) || !req.body.messages.some((m: any) => m?.role === 'user' && typeof (m.content ?? m.text) === 'string' && (m.content ?? m.text).trim())) { res.status(400).json({error:'กรุณาระบุข้อความ'}); return; }
-  // Safety replies are fixed text with no model call, so no usage limit may block them.
-  // They are also allowed before consent: crisis help never waits behind any step.
+  // No usage limit may block someone at risk, including the messages after the number was given.
+  // Before consent they get fixed replies only: supportTurn never sends their words to the AI.
   if (isCrisisRequest(req.body)) { next(); return; }
   if (await blockWithoutConsent(req.userId, res)) return;
   try { boundChatInput(req.body); } catch (e) { res.status(400).json({error:(e as Error).message}); return; }

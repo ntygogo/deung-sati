@@ -5,8 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 import { prepareLoopChat, loopChatInstruction, applyLoopChat, type LoopChatContext } from '../src/shared/chat-protocol/loopChatGuide.js';
 import {
   DUENG_SATI_UNIFIED_MASTER_PROMPT,
-  detectChatSafetyRisk,
-  safetyReply,
+  planSupport,
   type ChatEngineTurnResponse,
   type SafetyState,
   type ConversationMode,
@@ -18,7 +17,8 @@ import {
   type SuggestedIntervention,
   type CbtConversationStage,
 } from '../src/shared/chat-protocol/index.js';
-import { classifySafety, type SafetyClassification } from './safetyClassifier.js';
+import { supportTurn } from './services/supportChat.js';
+import type { SafetyClassification } from './safetyClassifier.js';
 
 export interface StreamChatResponseParams {
   userId?: string;
@@ -200,45 +200,24 @@ export function sanitizeDeungSatiResponse(raw: string, loopContext?: LoopChatCon
 }
 
 export async function streamChatResponse(params: StreamChatResponseParams): Promise<void> {
-  const { userId, messages, safety, requestId, exerciseResult, loopGuide, pastLoopContext, onAssistantToken, onAssistantMeta, onDone } = params;
+  const { userId, messages, requestId, exerciseResult, loopGuide, pastLoopContext, onAssistantToken, onAssistantMeta, onDone } = params;
 
   try {
     const loopContext = prepareLoopChat(messages, loopGuide);
     const startTime = Date.now();
-    const lastMsg = messages[messages.length - 1];
-    const latestUserMsg = lastMsg?.content || '';
     const apiKey = config.geminiApiKey || '';
     const isKeyPresent = Boolean(apiKey.trim().length > 0);
     const primaryModel = config.aiModel || 'gemini-3.5-flash';
 
     console.log(`[API_RECEIVED] requestId=${requestId ?? '1'}`);
 
-    // Priority 0: Crisis Triage Gate (Immediate safety response)
-    const currentSafety = safety || await classifySafety(messages);
-    if (currentSafety.mode === 'protect') {
-      const risk = detectChatSafetyRisk(messages)
-        ?? (currentSafety.risk_type?.includes('domestic_violence') ? 'violence' : 'crisis');
-      const { text: crisisText, quickReplies } = safetyReply(risk, latestUserMsg);
-      const fullCrisisTurn: ChatEngineTurnResponse = {
-        assistant_message: crisisText,
-        safety_state: 'crisis',
-        mode: 'HOLD',
-        capacity: 'low',
-        user_intent: 'vent',
-        stage: 1,
-        intensity: 10,
-        readiness: 'story',
-        recommended_exercise: null,
-        quick_replies: quickReplies,
-        loop_guide: loopContext.state,
-        candidate_loop: null,
-        evidence_candidate: null,
-        suggested_intervention: 'ground',
-      };
-
-      onAssistantToken(crisisText);
-      onAssistantMeta(fullCrisisTurn);
-      await onDone(crisisText, 'gemini', fullCrisisTurn);
+    // Priority 0: same plan as the Vercel handler
+    const plan = planSupport(messages);
+    const supportReply = plan ? await supportTurn(plan, messages, userId, loopContext.state) : null;
+    if (supportReply) {
+      onAssistantToken(supportReply.assistant_message);
+      onAssistantMeta(supportReply);
+      await onDone(supportReply.assistant_message, 'gemini', supportReply);
       return;
     }
 
