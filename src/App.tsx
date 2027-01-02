@@ -34,6 +34,8 @@ import { CompanionRoom } from "./components/CompanionRoom";
 import { ConversationalOnboarding } from "./components/ConversationalOnboarding";
 import { useCompanion } from "./context/CompanionContext";
 import { LoopReviewCard } from "./components/LoopReviewCard";
+import { LoopMap } from "./components/LoopMap";
+import { canOfferLoopMap, mapFromGuide } from "./shared/loopMap";
 import { FutureSelf } from "./components/FutureSelf";
 import { useConversations } from "./hooks/useConversations";
 import { traceFields, type Conversation } from "./shared/conversation";
@@ -461,6 +463,7 @@ export default function App() {
   const setChatMessages = chats.setMessages;
   const chatContext = { id: chats.active.id, pastContext: chats.pastContext };
   const [showSavedLoops, setShowSavedLoops] = useState(false);
+  const [showSavedMaps, setShowSavedMaps] = useState(false);
   const [selectedChatTrace, setSelectedChatTrace] = useState<any>(null);
   const [deleteChatId, setDeleteChatId] = useState<string | null>(null);
   const [recentChats, setRecentChats] = useState<Conversation[] | null>(null);
@@ -633,6 +636,8 @@ export default function App() {
         {showSavedLoops && <div className="beta-history-dialog" role="dialog" aria-modal="true" aria-label="ลูปที่บันทึก" style={{ position: 'fixed', inset: 0, zIndex: 11000, background: '#faf6fc', padding: 20, overflowY: 'auto' }}>
           <button onClick={() => { setShowSavedLoops(false); setSelectedChatTrace(null); }}>กลับไปแชท</button>
           <h2>ลูปที่บันทึก</h2>
+          {!chats.isGuest && <button type="button" className="loop-map-open" onClick={() => setShowSavedMaps(true)}>ดูภาพวงจรที่เก็บไว้</button>}
+          {showSavedMaps && <LoopMap canSave onClose={() => setShowSavedMaps(false)} />}
           {traces.length === 0 && <p>เมื่อบันทึกลูปแล้ว กลับมาคุยต่อได้ที่นี่</p>}
           {selectedChatTrace ? <><h3>{selectedChatTrace.title}</h3><p>{selectedChatTrace.summary}</p><TraceConversationActions trace={selectedChatTrace} history={chats.history} resume={resumeTrace} remove={chats.removeHistory} isGuest={chats.isGuest} /><button onClick={() => setSelectedChatTrace(null)}>ดูลูปอื่น</button></> : traces.map(t => <button key={t.id} onClick={() => setSelectedChatTrace(t)} style={{ display: 'block', padding: 16, margin: '12px 0', width: '100%', textAlign: 'left' }}>{t.title}</button>)}
         </div>}
@@ -1206,6 +1211,7 @@ function ChatScreen({
   const [dismissedExerciseMsgIds, setDismissedExerciseMsgIds] = useState<string[]>([]);
   const [activeInlineExercise, setActiveInlineExercise] = useState<{ msgId: string; exerciseId: string } | null>(null);
   const [showLoopReview, setShowLoopReview] = useState(false);
+  const [showLoopMap, setShowLoopMap] = useState(false);
   const [reviewInitialData, setReviewInitialData] = useState<any>(null);
   const chatContext = { id: conversationId, pastContext };
   const [continuationNotice, setContinuationNotice] = useState('');
@@ -1215,6 +1221,7 @@ function ChatScreen({
   const serverLoopReadiness = lastAiWithTurn?.structuredTurn?.loop_readiness || 'collecting';
   const serverExtractedLoop = lastAiWithTurn?.structuredTurn?.extracted_loop || null;
   const activeLoopGuide = lastAiWithTurn?.structuredTurn?.loop_guide;
+  const offerLoopMap = canOfferLoopMap(messages, activeLoopGuide);
   const isLoopReady = serverLoopReadiness === 'ready' && Boolean(serverExtractedLoop);
 
   const currentJourneyStep = mapTurnToUserFacingStep(
@@ -1974,7 +1981,11 @@ function ChatScreen({
             </div>
           )}
 
-
+        {/* Outside the conversation on purpose: the map questions never interrupt the story. */}
+        {offerLoopMap && !messages[messages.length - 1]?.isStreaming && (
+          <button type="button" className="loop-map-open" onClick={() => setShowLoopMap(true)}>ดูวงจรของเรื่องนี้เป็นภาพ</button>
+        )}
+        {showLoopMap && <LoopMap conversationId={conversationId} start={mapFromGuide(activeLoopGuide)} canSave={!isGuest} onClose={() => setShowLoopMap(false)} />}
       </div>
 
       <form className="composer" onSubmit={handleFormSubmit}>
