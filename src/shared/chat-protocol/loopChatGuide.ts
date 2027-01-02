@@ -67,6 +67,8 @@ export interface LoopChatGuide {
   needCluesDone?: NeedClue[];
   needAsk?: NeedClue | null;
   needAskHelped?: boolean;
+  /** The app began asking on its own, so someone who keeps telling the story is listened to instead. */
+  autoStarted?: boolean;
   /** The can / cannot control split was shown for this event; do not lecture with it twice. */
   controlSplitShown?: boolean;
 }
@@ -202,6 +204,10 @@ function validObservation(key: LoopChatField, value: string): boolean {
   return !/^(?:มัน)?(?:อัดแน่นในหัว|แน่นหน้าอก|ตึงที่ไหล่|จุกที่อก|หัวตื้อ)(?:ไปหมด|มาก|ๆ)?$/u.test(value.replace(/\s+/gu, '')) &&
     !/^(?:เอาแต่|ก็)?(?:ด่า|โทษ|ตำหนิ)ตัวเอง(?:มาก|ซ้ำ|ๆ)*$/u.test(value.replace(/\s+/gu, ''));
 }
+/** Being hurt is not a loop to practise on, so the app does not start its questions by itself. */
+const describesHarm = /(?:ตบ|ตี|ต่อย|เตะ|ทำร้าย|บีบคอ|ลวนลาม|ข่มขืน|ข่มขู่|ขู่)(?:เรา|ฉัน|ผม|หนู|กู|ร่างกาย)|(?:โดน|ถูก)(?:เขา|แฟน|ผัว|เมีย|สามี|พ่อ|แม่)?(?:ตบ|ตี|ต่อย|เตะ|ทำร้าย|บีบคอ|ลวนลาม|ข่มขืน|ขู่|บังคับ)/u;
+/** Good news needs company, not "what would you change?". */
+const goodNews = /(?:^|[^่])ดีใจ|(?:^|[^่])มีความสุข|ภูมิใจ|ตื่นเต้นมาก|โล่งใจ|สบายใจขึ้น/u;
 export function isChatWrapUpIntent(text: string): boolean {
   const input = text.normalize('NFC').trim().replace(/\s+/gu, '').replace(/[.!?…。！？]+$/u, '');
   // Only an explicit whole-message farewell ends a chat. Gratitude, negation,
@@ -366,6 +372,7 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     needAsk: NEED_CLUES.includes(input.needAsk as NeedClue) ? input.needAsk : null,
     needAskHelped: input.needAskHelped === true,
     controlSplitShown: input.controlSplitShown === true,
+    autoStarted: input.autoStarted === true,
   };
   const userTexts = messages.filter(m => m.role === 'user').map(textOf);
   for (const key of LOOP_CHAT_FIELDS) {
@@ -405,7 +412,7 @@ export function prepareLoopChat(messages: Message[], previous?: unknown) {
     state.mode = 'listening'; state.asked = null; state.nextOfferAt = count + 3;
   }
   // "I only want to vent" is a choice already made: no menu, no advice, until they ask.
-  if (!control && /(?:อยาก|ขอ|แค่|มา)(?:แค่|มา)?ระบาย(?:เฉยๆ|อย่างเดียว|ก็พอ)|ระบาย.{0,12}ไม่ต้องแนะนำ/u.test(compact(latest))) state.preferListening = true;
+  if (!control && /(?:อยาก|ขอ|แค่|มา)(?:แค่|มา)?ระบาย(?:เฉยๆ|อย่างเดียว|ก็พอ)|(?:แค่|แต่)(?:อยาก|มา|ขอ)(?:มา)?ระบาย|ระบาย.{0,12}ไม่ต้อง(?:แนะนำ|ถาม)|(?:ไม่ต้อง|อย่าเพิ่ง)ถาม(?:อะไร|เยอะ|เรา)?(?:แล้ว|นะ|ได้ไหม)?$/u.test(compact(latest))) state.preferListening = true;
   const needRequested = !control && state.asked !== 'needs' && !state.needAsk && requestsNeed(latest);
   if (needRequested) {
     state.mode = 'guided'; state.preferListening = false; state.actionPlanning = false; state.asked = null;
@@ -593,7 +600,7 @@ Examples of grounded conversational responses (adapt, do not copy their events i
 - USER: "น้อยใจนิดนึงมั้ง" -> Keep "อาจ/มั้ง/ยังไม่แน่ใจ"; do not conclude a definite emotion or its cause.
 Update a prior field when the user explicitly corrects it. Set newLoopTopic true only for an explicit switch to an unrelated event; do not mix it with the previous loop.
 When listening, respond with empathy and at most one natural question. When guided, provide a short reflection in loopSummary; the application appends ONE next question based on missing fields, so do not ask additional questions or offer an exercise. Speak naturally as เรา to เธอ, never refer to the person as ผู้ใช้ or report about them in the third person. Do not repeat the entire story after every answer. Never force completion. The user may vent, skip, or pause at any time. Never claim a loop was saved or rewards given.
-When enough context exists after two or three user messages, the application offers a choice to vent or explore. Do not replace that choice with a forced exercise.
+When enough context exists after two or three user messages, the application asks its next question by itself. Never ask whether they want to keep venting or to explore, and never force an exercise.
 Never ask the vent-versus-explore choice yourself; the application owns that invitation and its cooldown. If the user continues their story without choosing, keep listening.
 When guideSupport is needed, its message REPLACES the routine next-field question. Explain only the current field with one easier question; do not include a second question in loopSummary. Do not repeat the previous assistant message.
 A direct request such as “ต้องทำยังไง”, “ช่วยคิดทางออก”, “ขอคำแนะนำ”, or “เลือกให้หน่อย” takes precedence over routine guideSupport and the next Loop Trace question. Reflection alone is not enough for that turn.
@@ -650,6 +657,22 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
         validObservation(key, quote.trim()) && !/^(?:ยังไม่รู้|ไม่รู้|ไม่แน่ใจ|ยังไม่ได้สำรวจ|ข้ามข้อนี้ก่อน)$/u.test(quote.trim())) {
       state.fields[key] = quote.trim();
     }
+  }
+  // They are still telling the story rather than answering a question they did not ask for: go back to listening.
+  if (state.autoStarted) {
+    const openStory = state.mode === 'guided' && !context.control && !context.needAnswer && !context.helpRequested && !context.actionGuidanceRequested && !context.insists &&
+      (state.asked === 'emotion_or_body' || state.asked === 'needs') && !state.fields[state.asked] && !/อยาก/u.test(context.latest) &&
+      (state.asked === 'needs' && plainFeeling.test(context.latest) ? true : !plainFeeling.test(context.latest) && compact(context.latest).length >= 25);
+    if (openStory) {
+      state.mode = 'listening'; state.asked = null; state.needFocus = false; state.nextOfferAt = context.count + 2; supportField = null;
+    }
+    state.autoStarted = false;
+  } else if (state.mode === 'listening' && !state.preferListening && !state.needCheck && context.count >= state.nextOfferAt && !context.control && !context.deferOffer &&
+      !context.actionGuidanceRequested && !context.requestedExercise && !context.emotionCorrection && !context.storyCorrection && parsed?.guideSupport?.needed !== true && !/ใจดำ|ไร้หัวใจ/u.test(context.latest) &&
+      !newTopic && !isChatWrapUpIntent(context.latest) && !/^(?:โอเค\s*)?ขอบคุณ/u.test(context.latest) && !context.needGuessBlocked && !context.userTexts.some(t => describesHarm.test(compact(t))) && !(goodNews.test(compact(context.userTexts.slice(-2).join(' '))) && !/(?:เสียใจ|เศร้า|แย่|โกรธ|กลัว|เหนื่อย|น้อยใจ|กังวล)/u.test(context.latest)) &&
+      [state.fields.trigger, state.fields.facts].some(t => compact(t || '').length >= 8)) {
+    // Enough has been told. Ask the next question straight away; no "vent or explore?" menu in between.
+    state.mode = 'guided'; state.needFocus = true; state.autoStarted = true;
   }
   // A plain "I wanted..." answers the wish question even if the model misses it.
   if (state.asked === 'needs' && state.mode === 'guided' && !context.control && !context.actionGuidanceRequested && !state.fields.needs && !isHelpText(context.latest) &&
@@ -818,11 +841,6 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
     // The useful explanation may be in the support field even outside guided mode.
     message = parsed.guideSupport.message.trim();
     replies = [];
-  } else if (state.mode === 'listening' && !state.preferListening && context.count >= state.nextOfferAt &&
-      (state.fields.trigger || state.fields.emotion_or_body) && !context.control && !context.deferOffer) {
-    state.mode = 'offered';
-    message = [summary || 'เราเริ่มเห็นประเด็นจากที่เธอเล่าแล้วนะ', 'ตอนนี้อยากระบายต่อ หรือค่อย ๆ สำรวจเรื่องนี้ไปด้วยกันทีละส่วน?'].join('\n\n');
-    replies = [LOOP_CHAT_VENT, LOOP_CHAT_START, LOOP_CHAT_NEED];
   } else if (splitDue) {
     state.controlSplitShown = true; state.needFocus = false; state.needAsk = null; state.asked = null; state.mode = 'review';
     message = [
@@ -888,7 +906,7 @@ function guideTurn(context: LoopChatContext, parsed: any, turn: ChatEngineTurnRe
       const vagueNeedsQuestion = supportField === 'needs' && /ลึก\s*ๆ|ผลลัพธ์|อยากให้ตัวเองรู้สึก|อยากให้.*ออกมาเป็น/u.test(personalized);
       const invisibleOptions = /(?:สองทาง|สองตัวเลือก|ตัวเลือกเหล่านี้|ทางเลือกต่อไปนี้)/u.test(personalized) && !/เช่น|ทางแรก|ทางที่หนึ่ง|1[.)]|หรือ/u.test(personalized);
       message = attempts >= 3
-        ? 'ยังหาคำตอบไม่ได้ก็ไม่เป็นไรนะ ไม่ต้องฝืนให้ครบ เราพักข้อนี้ไว้และเก็บสิ่งที่คุยแล้วได้ เธออยากระบายต่อหรือข้ามข้อนี้ไปก่อน?'
+        ? 'ยังหาคำตอบไม่ได้ก็ไม่เป็นไรนะ ไม่ต้องฝืนให้ครบ เราพักข้อนี้ไว้และเก็บสิ่งที่คุยแล้วได้'
         : personalized && personalized.length <= 900 && personalized !== context.lastAssistantText && !vagueNeedsQuestion && !invisibleOptions && !personalized.includes(questions[supportField])
           ? personalized : helpText[supportField][attempts - 1];
       replies = attempts >= 3 ? [LOOP_CHAT_SKIP, LOOP_CHAT_VENT]

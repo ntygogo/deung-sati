@@ -25,11 +25,11 @@ const guess = (need, because) => ({ needGuess: { need, because } });
 function toProposal() {
   const c = chat();
   c.say(event, { loopTrace: { trigger: { quote: event } } });
-  const offer = c.say('น้อยใจมาก เหมือนเราไม่สำคัญ', { loopTrace: { emotion_or_body: { quote: feeling }, automatic_story: { quote: 'เหมือนเราไม่สำคัญ' } }, loopSummary: 'ห้าชั่วโมงที่รอ มันน้อยใจนะ' });
-  assert.ok(offer.quick_replies.includes(LOOP_CHAT_NEED));
-  // A guess offered early by the model is withheld until every question is answered, in Natti's order.
   const early = guess('ความมั่นใจว่ายังสำคัญ', 'เหมือนเราไม่สำคัญ');
-  assert.match(c.say(LOOP_CHAT_NEED, early).assistant_message, /อยากให้อีกฝ่ายทำยังไง/);
+  const first = c.say('น้อยใจมาก เหมือนเราไม่สำคัญ', { loopTrace: { emotion_or_body: { quote: feeling }, automatic_story: { quote: 'เหมือนเราไม่สำคัญ' } }, loopSummary: 'ห้าชั่วโมงที่รอ มันน้อยใจนะ', ...early });
+  // A guess offered early by the model is withheld until every question is answered, in Natti's order.
+  // No menu first, no button needed.
+  assert.match(first.assistant_message, /อยากให้อีกฝ่ายทำยังไง/); assert.doesNotMatch(first.assistant_message, /ระบายต่อ/);
   const why = c.say('อยากให้เขาทักมาบอกสักคำว่ายุ่งอยู่', early);
   assert.equal(why.loop_guide.needAsk, 'why');
   assert.match(why.assistant_message, /เพราะอะไร/);
@@ -145,8 +145,7 @@ for (const reply of ['ใช่ค่ะ', 'น่าจะใช่', 'ตร�
 {
   const c = chat();
   c.say('แฟนไม่ตอบแชต น้อยใจ กลัวว่าจะโดนทิ้ง', { loopTrace: { trigger: { quote: 'แฟนไม่ตอบแชต' }, emotion_or_body: { quote: 'น้อยใจ' }, needs: { quote: 'x' } } });
-  c.say('อยากให้เขาตอบเพราะจะได้สบายใจ', { loopTrace: { needs: { quote: 'อยากให้เขาตอบ' } }, needClues: { why: { quote: 'จะได้สบายใจ' } } });
-  const first = c.say(LOOP_CHAT_NEED);
+  const first = c.say('อยากให้เขาตอบเพราะจะได้สบายใจ', { loopTrace: { needs: { quote: 'อยากให้เขาตอบ' } }, needClues: { why: { quote: 'จะได้สบายใจ' } } });
   assert.equal(first.loop_guide.needAsk, 'unmet', 'wish and reason were told');
   assert.equal(c.say('คงเสียใจ', guess('ความมั่นคงในความสัมพันธ์', 'กลัวว่าจะโดนทิ้ง')).loop_guide.needCheck.status, 'proposed', 'fear was told');
 }
@@ -265,7 +264,21 @@ for (const text of ['แฟนแอบอ่านแชตเรา', 'เพ�
   const c = chat();
   c.say('เมื่อวานตวาดลูกน้อง', { loopTrace: { trigger: { quote: 'เมื่อวานตวาดลูกน้อง' } } });
   const t = c.say('รู้สึกแย่', { loopTrace: { emotion_or_body: { quote: 'รู้สึกแย่' } }, loopSummary: 'รับฟังและเคารพความรู้เท่าทันของเธอ โดยไม่สอนหรือยัดเยียดบทเรียนใดๆ' });
-  assert.equal(t.loop_guide.mode, 'offered'); assert.doesNotMatch(t.assistant_message, /ยัดเยียด/);
+  assert.equal(t.loop_guide.mode, 'guided'); assert.doesNotMatch(t.assistant_message, /ยัดเยียด/);
+}
+// The app starts asking by itself only when that fits what they said.
+for (const [story, last, asks] of [
+  ['หัวหน้าด่าเราต่อหน้าคนอื่น', 'อายมาก', true], ['ผัดงานจนส่งไม่ทันอีกแล้ว', 'ห่วยแตกจริงๆ', true],
+  ['หัวหน้าด่าเราต่อหน้าคนอื่น', 'แค่อยากระบาย ไม่ต้องถาม', false], ['หัวหน้าด่าเราต่อหน้าคนอื่น', 'ขอบคุณนะ', false], ['หัวหน้าด่าเราต่อหน้าคนอื่น', 'วันนี้พอแค่นี้', false],
+  ['แฟนตบเราเมื่อคืน', 'กลัวมาก', false], ['วันนี้ได้เลื่อนตำแหน่งแล้ว', 'ดีใจมาก', false], ['เพื่อนได้เลื่อนตำแหน่งแทนเรา', 'ยินดีไม่ลงเลย', true],
+]) {
+  const c = chat(); c.say(story, { loopTrace: { trigger: { quote: story } } });
+  const t = c.say(last);
+  assert.equal(t.loop_guide.mode, asks ? 'guided' : 'listening', `${story} / ${last}`); assert.doesNotMatch(t.assistant_message, /ระบายต่อ/);
+}
+{ // "Just venting" holds on the following turns too.
+  const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); c.say('แค่อยากระบาย');
+  for (const text of ['แม่งเอ๊ย', 'เหนื่อยมากเลยวันนี้', 'เบื่อไปหมด']) assert.equal(c.say(text).loop_guide.mode, 'listening', text);
 }
 for (const text of ['เมื่อกี้แม่ถามทำไมกลับดึก', 'เราไม่รู้จะตอบยังไง', 'เพื่อนหลอกเรา']) assert.equal(prepareLoopChat([{ role: 'user', content: text }]).stopAsking, false, text);
 
