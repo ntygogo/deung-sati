@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { safetyReply } from '../shared/chat-protocol';
+import type { SafetyRisk } from '../shared/chat-protocol/safetyRules';
 import { LOOP_MAP_KEYS, LOOP_MAP_MAX, LOOP_MAP_QUESTIONS, mapRisk, type LoopMapAnswers, type LoopMapKey } from '../shared/loopMap';
 import { authHeaders } from '../utils/authHeaders';
 import { LoopMapPicture } from './LoopMapPicture';
@@ -56,9 +57,21 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
   function safe(...texts: Array<string | undefined>) {
     for (const text of texts) {
       const risk = text ? mapRisk(text) : null;
-      if (risk) { setHelp(safetyReply(risk, text).text); setHelpFrom(view === 'edit' ? 'edit' : 'ask'); setView('help'); return false; }
+      if (risk) { showHelp(risk, text); return false; }
     }
     return true;
+  }
+  function showHelp(risk: SafetyRisk, text = '') {
+    setHelp(safetyReply(risk, text).text); setHelpFrom(view === 'edit' ? 'edit' : 'ask'); setView('help');
+  }
+  /** Word lists miss most real wording, so the AI reads the answers before anything is drawn. If it cannot, nothing is drawn. */
+  async function draw(next: LoopMapAnswers) {
+    if (busy || !safe(...LOOP_MAP_KEYS.map(k => next[k]))) return;
+    setBusy(true); setNote('');
+    try {
+      const { risk } = await request('/check', 'POST', { answers: next }) as { risk: SafetyRisk | null };
+      if (risk) showHelp(risk); else setView('map');
+    } catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
   }
   function go(skip = false) {
     if (!skip && !safe(answers[q.key])) return;
@@ -66,7 +79,7 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
     if (skip) { delete next[q.key]; if (q.key === 'filter') delete next.past; setAnswers(next); }
     // Without a rule there is nothing to ask the origin of.
     const last = step === LOOP_MAP_QUESTIONS.length - 1 || (q.key === 'filter' && !next.filter?.trim());
-    if (last) setView('map'); else setStep(step + 1);
+    if (last) void draw(next); else setStep(step + 1);
   }
   async function save() {
     if (!id || busy) return;
@@ -99,9 +112,9 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
       {q.chips && <div className="loop-map-row">{q.chips.map(c => <button type="button" key={c} aria-pressed={answers[q.key] === c} onClick={() => set(q.key, c)}>{c}</button>)}</div>}
       <textarea id="loop-map-answer" key={q.key} autoFocus={!q.chips} rows={3} maxLength={LOOP_MAP_MAX} placeholder={q.example} value={answers[q.key] || ''} onChange={e => set(q.key, e.target.value)}/>
       <div className="loop-map-row">
-        {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>ย้อนกลับ</button>}
-        <button type="button" onClick={() => go(true)}>ข้ามข้อนี้</button>
-        <button type="submit" className="main" disabled={!answers[q.key]?.trim()}>ต่อไป</button>
+        {step > 0 && <button type="button" onClick={() => setStep(step - 1)} disabled={busy}>ย้อนกลับ</button>}
+        <button type="button" onClick={() => go(true)} disabled={busy}>ข้ามข้อนี้</button>
+        <button type="submit" className="main" disabled={busy || !answers[q.key]?.trim()}>{busy ? 'กำลังทำภาพ...' : 'ต่อไป'}</button>
       </div>
     </form>}
     {view === 'map' && <>
@@ -117,10 +130,10 @@ export function LoopMap({ conversationId, start, canSave, onClose }: { conversat
       {deleting && <div className="loop-map-row" role="alert"><span>ลบภาพนี้เลยไหม?</span><button type="button" onClick={() => void remove()} disabled={busy}>ลบเลย</button><button type="button" onClick={() => setDeleting(false)}>ไม่ลบ</button></div>}
       <p className="loop-map-small">ภาพนี้มาจากคำของเธอเอง ใช้ช่วยมองตัวเอง ไม่ใช่ผลตรวจทางจิตวิทยา ไม่ใช่ทุกอารมณ์จะมาจากเรื่องเก่า บางครั้งอีกฝ่ายก็ทำไม่ดีจริงๆ{canSave ? ' ถ้ากดเก็บ จะมีแค่เธอที่เปิดดูได้ในแอป' : ' ถ้าอยากเก็บภาพ ต้องเข้าบัญชีก่อน'}</p>
     </>}
-    {view === 'edit' && <form onSubmit={e => { e.preventDefault(); if (safe(...LOOP_MAP_KEYS.map(k => answers[k]))) setView('map'); }}>
+    {view === 'edit' && <form onSubmit={e => { e.preventDefault(); void draw(answers); }}>
       <p>แก้ให้เป็นคำของเธอ ช่องไหนไม่อยากใส่ เว้นว่างได้</p>
       {LOOP_MAP_KEYS.map(k => <label key={k}>{LABELS[k]}<textarea rows={2} maxLength={LOOP_MAP_MAX} value={answers[k] || ''} onChange={e => set(k, e.target.value)}/></label>)}
-      <div className="loop-map-row"><button type="submit" className="main">ดูภาพ</button></div>
+      <div className="loop-map-row"><button type="submit" className="main" disabled={busy}>{busy ? 'กำลังทำภาพ...' : 'ดูภาพ'}</button></div>
     </form>}
     {view === 'list' && (saved.length ? <ul>{saved.map(m => <li key={m.id}><button type="button" onClick={() => { setId(m.id); setAnswers(m.answers); setDirty(false); setNote(''); setView('map'); }}>{m.answers.event || m.answers.need || 'วงจรของฉัน'}<small>{new Date(m.updatedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })}</small></button></li>)}</ul>
       : <p>ยังไม่มีภาพที่เก็บไว้ คุยจนเจอสิ่งที่ต้องการแล้ว จะมีปุ่มให้ทำภาพ</p>)}

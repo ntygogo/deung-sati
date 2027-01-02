@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 process.env.NODE_ENV = 'test';
 process.env.DB_DRIVER = 'sqlite';
+// Stands in for Gemini so the check's own rules can be tested without a key.
+let reply = '{"risk":"none"}', status = 200, calls = 0, sent = '';
+const fake = createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { calls++; sent = b; r.writeHead(status, { 'Content-Type': 'application/json' }); r.end(status === 200 ? JSON.stringify(reply === 'BLOCK' ? { promptFeedback: { blockReason: 'SAFETY' } } : { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3 } }) : '{"error":{"code":400,"message":"no"}}'); }); }).listen(0, '127.0.0.1');
+await once(fake, 'listening');
+process.env.GOOGLE_GEMINI_BASE_URL = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
+process.env.GEMINI_API_KEY = 'test-only';
 const { canOfferLoopMap, cleanLoopMap, mapFromGuide, mapRisk } = await import('../../src/shared/loopMap.js');
 const { runMigrations } = await import('../db/migrator.js');
 const { db } = await import('../db/database.js');
@@ -51,9 +58,24 @@ try {
   assert.equal(data.loopMaps[0].answers.act, 'เดินออกมา');
   await req('/loop-maps/conv_1-x', 'DELETE', undefined, a);
   assert.deepEqual(await maps(a), []);
+  // 4. The AI check: reads what the word list misses, and nothing is cleared when it fails.
+  const check = async (answers: unknown, token?: string) => { const r = await req('/loop-maps/check', 'POST', { answers }, token); return [r.status, (await r.json() as any).risk]; };
+  assert.equal((await check({ act: 'เงียบ' }))[0], 401);
+  assert.deepEqual(await check({ act: 'เงียบ' }, b), [200, null]);
+  reply = '{"risk":"harmed"}'; assert.deepEqual(await check({ past: 'แม่เอาน้ำร้อนสาด' }, b), [200, 'violence']);
+  assert.match(sent, /แม่เอาน้ำร้อนสาด/);
+  reply = '{"risk":"self_harm"}'; assert.deepEqual(await check({ act: 'เก็บยาไว้' }, b), [200, 'crisis']);
+  reply = 'BLOCK'; assert.deepEqual(await check({ act: 'x' }, b), [200, 'unclear']);
+  for (const bad of ['{"risk":"toString"}', '{}', 'not json']) { reply = bad; assert.equal((await check({ act: 'เงียบ' }, b))[0], 503, bad); }
+  status = 400; reply = '{"risk":"none"}'; assert.equal((await check({ act: 'เงียบ' }, b))[0], 503); status = 200;
+  const before = calls; assert.deepEqual(await check({ act: 'อยากตาย' }, b), [200, 'crisis']); assert.equal(calls, before);
+  for (let i = 0; i < 41; i++) await check({ act: 'เงียบ' }, b);
+  assert.equal((await check({ act: 'เงียบ' }, b))[0], 429);
+  assert.equal((await check({ act: 'เงียบ' }, a))[0], 200);
+  assert.equal((await req('/loop-maps/conv_3', 'PUT', { answers: { act: 'โดนพ่อตี' } }, a)).status, 400);
   await req('/loop-maps/conv_2', 'PUT', { answers: { act: 'เงียบ' } }, a);
   assert.equal((await req('/user/account', 'DELETE', { password: 'Test-only-7491' }, a)).status, 200);
   assert.equal(Number((await db.queryOne<{ n: number }>('SELECT COUNT(*) AS n FROM loop_maps'))?.n), 0);
-  console.log('PASS loop map: offer rules, safety wording, own words only, save/overwrite, owner isolation, export, delete with account');
-} finally { server.close(); }
+  console.log('PASS loop map: offer rules, safety wording, own words only, AI check (reads, blocks, fails closed, daily limit), save/overwrite, owner isolation, export, delete with account');
+} finally { server.close(); fake.close(); }
 process.exit(0);

@@ -1,12 +1,28 @@
 import { Router } from 'express';
 import { db } from '../db/database.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
-import { cleanLoopMap } from '../../src/shared/loopMap.js';
+import { blockWithoutConsent } from '../services/privacy.js';
+import { checkLoopMap, mapChecksLeft } from '../services/loopMapSafety.js';
+import { cleanLoopMap, mapRisk } from '../../src/shared/loopMap.js';
 
 export const loopMapsRouter = Router();
 let ready: Promise<unknown> | undefined;
 loopMapsRouter.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next(); });
 loopMapsRouter.use(requireAuth);
+
+// Runs before any picture is drawn. No clear answer means no picture.
+loopMapsRouter.post('/check', async (req: AuthenticatedRequest, res) => {
+  if (await blockWithoutConsent(req.userId!, res)) return;
+  const answers = cleanLoopMap(req.body?.answers);
+  if (!Object.keys(answers).length) { res.json({ risk: null }); return; }
+  try {
+    if (!await mapChecksLeft(req.userId!)) { res.status(429).json({ error: 'วันนี้ทำภาพไปเยอะแล้ว พักก่อน แล้วค่อยกลับมาทำต่อพรุ่งนี้นะ' }); return; }
+    res.json({ risk: await checkLoopMap(answers, req.userId) });
+  } catch (e) {
+    console.error('[loop map check] failed:', (e as Error)?.name);
+    res.status(503).json({ error: 'ตอนนี้ยังทำภาพไม่ได้ คำตอบยังอยู่ ลองกดอีกครั้งได้' });
+  }
+});
 loopMapsRouter.use(async (_req, res, next) => {
   try {
     ready ??= db.execute(`CREATE TABLE IF NOT EXISTS loop_maps (
@@ -28,6 +44,7 @@ loopMapsRouter.get('/', async (req: AuthenticatedRequest, res) => {
 loopMapsRouter.put('/:id', async (req: AuthenticatedRequest, res) => {
   const answers = cleanLoopMap(req.body?.answers);
   if (!/^[\w-]{1,160}$/.test(String(req.params.id)) || !Object.keys(answers).length) { res.status(400).json({ error: 'ภาพนี้ยังไม่มีคำตอบ' }); return; }
+  if (Object.values(answers).some(text => mapRisk(text))) { res.status(400).json({ error: 'เรื่องนี้ไม่ควรเก็บเป็นภาพ กลับไปคุยกันในแชตนะ หรือโทร 1323, 1300 ได้ 24 ชม.' }); return; }
   try {
     const updatedAt = new Date().toISOString();
     await db.execute(`INSERT INTO loop_maps (user_id, conversation_id, answers_json, updated_at) VALUES ($1,$2,$3,$4)
