@@ -287,6 +287,14 @@ for (const [story, last, asks] of [
   assert.equal(d.say('จุกๆ').loop_guide.fields.emotion_or_body, 'จุกๆ');
   assert.equal(d.say('ไม่รู้เหมือนกัน').loop_guide.mode, 'guided', 'not knowing still gets help');
 }
+for (const text of ['มาเห็นเองตอนเช้า', 'เขียนชื่อไว้แล้วนะ', 'วันนี้แม่ก็ถามอีก']) {
+  const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); assert.equal(c.say('ไม่ใช่ครั้งแรกด้วย').loop_guide.asked, 'emotion_or_body');
+  const t = c.say(text); assert.equal(t.loop_guide.fields.emotion_or_body, undefined, text); assert.equal(t.loop_guide.mode, 'listening', text);
+}
+for (const [text, mode] of [['ถามก็บอกว่านิดเดียว', 'listening'], ['ให้เขาขอโทษสักคำ', 'guided']]) {
+  const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); assert.equal(c.say('น้อยใจ', { loopTrace: { emotion_or_body: { quote: 'น้อยใจ' } } }).loop_guide.asked, 'needs');
+  assert.equal(c.say(text, { loopTrace: { needs: { quote: text } } }).loop_guide.mode, mode, text);
+}
 { // "Just venting" holds on the following turns too.
   const c = chat(); c.say(event, { loopTrace: { trigger: { quote: event } } }); c.say('แค่อยากระบาย');
   for (const text of ['แม่งเอ๊ย', 'เหนื่อยมากเลยวันนี้', 'เบื่อไปหมด']) assert.equal(c.say(text).loop_guide.mode, 'listening', text);
